@@ -1,0 +1,204 @@
+"""Checks on words and facts, run before anything is rendered.
+
+facts.json   every number carries a unit, a type and a source; computed numbers carry arithmetic that is re-run here
+script       the voice lines in film.json: length, hook, beats, prose rules, and every number backed by a fact"""
+import ast
+import math
+import re
+
+from . import preset
+from .captions import parse
+from .spec import number_tokens, spoken_text, words
+
+FACT_TYPES = ("measured", "defined", "computed", "estimate", "chosen")
+_ALLOWED = {"pi": math.pi, "e": math.e, "sqrt": math.sqrt, "sin": math.sin, "cos": math.cos, "tan": math.tan,
+            "log": math.log, "log10": math.log10, "exp": math.exp, "abs": abs, "round": round, "min": min, "max": max,
+            "radians": math.radians, "degrees": math.degrees, "asin": math.asin, "acos": math.acos, "atan": math.atan}
+_NODES = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Call, ast.Name, ast.Load, ast.Constant, ast.Add, ast.Sub, ast.Mult,
+          ast.Div, ast.Pow, ast.Mod, ast.FloorDiv, ast.USub, ast.UAdd)
+
+
+def safe_eval(expr, variables):
+    tree = ast.parse(expr, mode="eval")
+    for node in ast.walk(tree):
+        if not isinstance(node, _NODES):
+            raise ValueError(f"not allowed in a check expression: {type(node).__name__}")
+        if isinstance(node, ast.Call) and not (isinstance(node.func, ast.Name) and node.func.id in _ALLOWED):
+            raise ValueError("only math functions may be called in a check expression")
+        if isinstance(node, ast.Name) and node.id not in _ALLOWED and node.id not in variables:
+            raise ValueError(f"unknown name '{node.id}' in check expression")
+    return float(eval(compile(tree, "<check>", "eval"), {"__builtins__": {}}, dict(_ALLOWED, **variables)))
+
+
+def check_facts(doc):
+    """-> (problems, ledger rows). No film builds while problems is non-empty."""
+    errs, rows = [], []
+    facts = doc.get("facts")
+    if not isinstance(facts, list) or not facts:
+        return ["facts.json has no facts"], rows
+    if not doc.get("claim"):
+        errs.append("facts.json needs 'claim': the one true, surprising sentence the film proves")
+    by_id = {}
+    for f in facts:
+        fid = f.get("id", "?")
+        if fid in by_id:
+            errs.append(f"{fid}: id used twice")
+        by_id[fid] = f
+    for f in facts:
+        fid = f.get("id", "?")
+        typ = f.get("type")
+        if typ not in FACT_TYPES:
+            errs.append(f"{fid}: type must be one of {FACT_TYPES}")
+        if not f.get("statement"):
+            errs.append(f"{fid}: statement is missing")
+        has_value = "value" in f
+        if has_value:
+            if not isinstance(f["value"], (int, float)):
+                errs.append(f"{fid}: value must be a number")
+            if not isinstance(f.get("unit"), str) or not f.get("unit"):
+                errs.append(f"{fid}: a number needs a unit (use 'count' or 'ratio' for bare numbers)")
+            if not f.get("display"):
+                errs.append(f"{fid}: display lists how the number appears in the film, for example [\"2.5\"]")
+        src_ok = isinstance(f.get("source"), str) and re.match(r"https?://\S+\.\S+", f.get("source", ""))
+        if typ in ("measured", "defined", "estimate") and not src_ok:
+            errs.append(f"{fid}: source URL is missing")
+        if typ == "computed":
+            chk = f.get("check")
+            if not chk or "expr" not in chk:
+                errs.append(f"{fid}: a computed number needs check: {{expr, vars or from}}")
+            for dep in f.get("from", []):
+                if dep not in by_id:
+                    errs.append(f"{fid}: 'from' names unknown fact {dep}")
+            if not f.get("from"):
+                errs.append(f"{fid}: a computed number lists the facts it comes from in 'from'")
+        if typ == "chosen" and not f.get("note"):
+            errs.append(f"{fid}: a chosen number needs a note that says why this value")
+        status = "-"
+        chk = f.get("check")
+        if chk and "expr" in chk:
+            variables = dict(chk.get("vars", {}))
+            for dep in f.get("from", []):
+                if dep in by_id and "value" in by_id[dep]:
+                    variables.setdefault(dep, by_id[dep]["value"])
+            try:
+                got = safe_eval(chk["expr"], variables)
+                tol = float(chk.get("tol", 0.01))
+                want = float(f["value"])
+                if abs(got - want) > tol * max(1.0, abs(want)):
+                    errs.append(f"{fid}: arithmetic gives {got:.6g}, the fact says {want:.6g} (tolerance {tol:g} relative)")
+                    status = f"FAIL {got:.6g}"
+                else:
+                    status = f"ok {got:.6g}"
+            except (ValueError, SyntaxError, KeyError, ZeroDivisionError, TypeError) as e:
+                errs.append(f"{fid}: check expression failed: {e}")
+                status = "FAIL"
+        rows.append({"id": fid, "statement": f.get("statement", ""), "value": f.get("value"), "unit": f.get("unit", ""),
+                     "type": typ, "source": f.get("source", "from " + ", ".join(f.get("from", [])) if f.get("from") else ""),
+                     "check": status, "display": f.get("display", [])})
+    return errs, rows
+
+
+# ---------------- prose ----------------
+SLOP = ["delve", "tapestry", "testament", "realm", "unlock", "unleash", "embark", "journey", "fascinating", "incredible",
+        "amazing", "mind-blowing", "mind blowing", "game-changer", "game changer", "dive in", "deep dive", "in a world",
+        "buckle up", "here's the thing", "little did", "crucial", "landscape", "boasts", "vibrant", "nestled",
+        "ever wondered", "may surprise you", "believe it or not", "truly", "literally", "essentially", "arguably",
+        "stunning", "breathtaking", "revolutionary", "seamless", "robust", "leverage", "utilize", "moreover",
+        "furthermore", "in conclusion", "it's worth noting", "needless to say", "at the end of the day", "elevate"]
+
+
+def prose_problems(text):
+    """Rules for the script and every doc: no em dashes, no tricolons, no 'not X but Y', no slop vocabulary."""
+    out = []
+    if "—" in text or "–" in text or " -- " in text:
+        out.append("dash used as punctuation (em dash, en dash or double hyphen)")
+    low = text.lower()
+    if re.search(r"\bnot (just|only|merely|simply)\b", low) or re.search(r"(\bnot\b|n't\b)[^.?!]{1,40}\bbut\b", low):
+        out.append("'not X but Y' construction")
+    if re.search(r"\b[\w'%°.-]+(?: [\w'%°.-]+){0,3}, [\w'%°.-]+(?: [\w'%°.-]+){0,3},? (?:and|or) [\w'%°.-]+", text):
+        out.append("list of three (tricolon)")
+    for w in SLOP:
+        if re.search(r"\b" + re.escape(w) + r"\b", low):
+            out.append(f"slop word '{w}'")
+    return out
+
+
+def check_script(film, facts_doc=None):
+    """Voice lines of film.json -> (problems, stats). Timing-dependent beats are checked again after the voice exists."""
+    p = preset()["script"]
+    errs = []
+    lines = [(s["id"], v) for s in film["scenes"] for v in s.get("voice", [])]
+    if not lines:
+        return ["the film has no voice lines"], {}
+    total = sum(len(words(spoken_text(v))) for _, v in lines)
+    if not p["words"][0] <= total <= p["words"][1]:
+        errs.append(f"script has {total} spoken words; the format needs {p['words'][0]} to {p['words'][1]}")
+    first = lines[0][1]
+    if "?" not in first["text"]:
+        errs.append("the first line must be the question hook (it has no question mark)")
+    if len(words(first["text"])) > 12:
+        errs.append("the hook must fit in 3 seconds: 12 words or fewer")
+    for sid, v in lines:
+        n = len(words(spoken_text(v)))
+        if n > p["max_words_per_line"]:
+            errs.append(f"{v['id']}: {n} words in one line (limit {p['max_words_per_line']}); split it")
+        for prob in prose_problems(v["text"]):
+            errs.append(f"{v['id']}: {prob}")
+        for c in v.get("captions") or ([{"text": v["caption"]}] if v.get("caption") else []):
+            for prob in prose_problems(c["text"].replace("*", "")):
+                errs.append(f"{v['id']} caption: {prob}")
+            if not any(hi for _, hi in parse(c["text"])):
+                errs.append(f"{v['id']} caption '{c['text']}': mark the key word or number with *asterisks*")
+    beats = film.get("beats", {})
+    ids = {v["id"] for _, v in lines}
+    for key in ("open_loops", "surprise", "loop_back"):
+        if key not in beats:
+            errs.append(f"beats.{key} is missing (voice ids that carry the open loops, the mid-film surprise, the loop-back ending)")
+    if len(beats.get("open_loops", [])) != 3:
+        errs.append("beats.open_loops needs 3 voice ids (near 10, 25 and 40 s)")
+    for vid in list(beats.get("open_loops", [])) + [beats.get("surprise"), beats.get("loop_back")]:
+        if vid is not None and vid not in ids:
+            errs.append(f"beats names unknown voice line {vid}")
+    if beats.get("loop_back") and beats["loop_back"] != lines[-1][1]["id"]:
+        errs.append("beats.loop_back must be the last voice line")
+    if film["scenes"][0]["archetype"] != film["scenes"][-1]["archetype"]:
+        errs.append("loop-friendly ending: the last scene must return to the first scene's archetype")
+    if facts_doc is not None:
+        shown = set()
+        for f in facts_doc.get("facts", []):
+            shown.update(str(d).replace(",", "") for d in f.get("display", []))
+        for sid, v in lines:
+            texts = [v["text"]] + [c["text"] for c in v.get("captions") or ([{"text": v["caption"]}] if v.get("caption") else [])]
+            for t in texts:
+                for num in number_tokens(t):
+                    if num not in shown:
+                        errs.append(f"{v['id']}: number {num} has no fact behind it (add it to a fact's display, with its source)")
+        for s in film["scenes"]:
+            for n in s.get("annotations", []):
+                for num in number_tokens(n.get("text", "")):
+                    if num not in shown:
+                        errs.append(f"scene {s['id']} annotation '{n['text']}': number {num} has no fact behind it")
+                if "value" in n and "fact" not in n:
+                    errs.append(f"scene {s['id']}: counter '{n['value']}' must name the fact it shows (\"fact\": \"<id>\") or \"fact\": \"live\" for a running count")
+    return sorted(set(errs), key=errs.index), {"words": total, "lines": len(lines)}
+
+
+def check_beats(film, tl):
+    """After the voice exists: hook inside 3 s, open loops near 10, 25, 40 s, surprise mid-film."""
+    p = preset()["script"]
+    errs = []
+    v = {x["id"]: x for x in tl["voice"]}
+    first = tl["voice"][0]
+    if first["speech"][0] > 1.0:
+        errs.append(f"the hook starts at {first['speech'][0]:.1f} s; it must start in the first second")
+    if first["speech"][1] > p["hook_by_s"] + 0.6:
+        errs.append(f"the hook question ends at {first['speech'][1]:.1f} s; it must land by about {p['hook_by_s']} s")
+    beats = film.get("beats", {})
+    scale = tl["duration"] / 55.0
+    for vid, target in zip(beats.get("open_loops", []), p["open_loops_near_s"]):
+        if vid in v and abs(v[vid]["t"] - target * scale) > 5.0:
+            errs.append(f"open loop {vid} is at {v[vid]['t']:.1f} s; it should sit near {target * scale:.0f} s")
+    s = beats.get("surprise")
+    if s in v and not 0.35 * tl["duration"] <= v[s]["t"] <= 0.7 * tl["duration"]:
+        errs.append(f"the surprise {s} is at {v[s]['t']:.1f} s; it belongs mid-film")
+    return errs

@@ -1,0 +1,79 @@
+# QC gates
+
+Every gate is a function in `scripts/psl/gates.py`, `scripts/psl/checks.py` or `scripts/psl/audio/detect.py`.
+A failing gate makes `psci.py build` exit 1. Numbers for each run are in `review/qc_report.md`.
+
+## Before rendering (`psci.py check`)
+
+| Gate | Fails when | Owner |
+|---|---|---|
+| facts | a number lacks a unit, type or source; a computed number's arithmetic does not re-run to its value | researcher |
+| film.json | unknown archetype, param, camera setup, ease, transition; voice id missing or used twice | art director |
+| script | not 140 to 160 words; no question hook; a line over 16 words; a prose rule broken; a caption without a highlight; a number that no fact displays; a counter without a fact | writer |
+
+## Picture
+
+| Gate | Measures | Limit | Owner |
+|---|---|---|---|
+| palette | every pixel is one of the 40 palette colours; caption inks only in the caption rows | exact | engine |
+| integer_scale | output is the 270x480 frame times an integer; decoded 4x4 blocks are flat | deviation under 4 of 255 | engine |
+| static_layers | frames with time frozen are identical; a frame rendered out of order equals the same frame in order | 0 px | archetype code |
+| dither_shimmer | share of pixels flipping A-B-A with a still camera | 1.2% | archetype code |
+| motion_floor | mean absolute frame difference, captions excluded, in every 1 s window | 0.35 of 255 | animator |
+| visual_events | longest stretch with no declared event and no measured change (5% of pixels in half a second) | 2.5 s | animator |
+| storyboard_pace | longest stretch between declared changes (cut, caption, label, camera move, motion key, beat) | 4 s | animator |
+| pops | a frame unlike both neighbours while they agree | none | archetype code |
+| loop_seam | first and last frame: palette overlap and layout correlation | 0.55 | art director |
+| luma | mean luma and centre-40% luma per scene, captions on | 70 and 85 of 255 | art director |
+| band_alpha | caption band darkness from the render: with caption against without, text excluded | 0.35 | format |
+| text_contrast | WCAG contrast of caption ink against the two pixels around each letter | 4.5:1 | format |
+| scene_load | every load assertion (object inside its ground and walls); detail floor: 3 depth layers or a perspective floor, a light, a particle system, 8 sprite types, secondary motion; zoom at most 2.5 | all | art director, archetype code |
+| subject_visibility | subject box on screen and below the caption 60% of the time, at least 10 px, separable from its surround | all | art director, animator |
+| detail_density | keyframe edge share and flat 16 px cells against the style bible | bible floors | art director |
+| file | 1080x1920, 24 fps, 50 to 60 s, audio present | exact | build |
+
+## Text
+
+| Gate | Measures | Owner |
+|---|---|---|
+| text_layout | annotation text keeps its top-left while shown (jitter), sits on whole pixels, below the caption rows, at most 2 blocks, no overlap; captions one at a time and up at least 0.7 s | animator |
+| tabular_numerals | digits share one advance in both faces; a counter keeps its width | engine |
+| caption_coverage | captions cover 85% of narration time; a caption shows no number its line does not say | writer |
+| number_sync | every cue: shown within 0.5 s of spoken (`build/cues.json`) | animator, writer |
+| counter_facts | a counter that names a fact shows that value within 2% | art director |
+| script_beats | hook starts in the first second and lands by about 3 s; open loops near 10, 25, 40 s; surprise mid-film | writer |
+
+## Audio
+
+| Gate | Measures | Owner |
+|---|---|---|
+| audio_loudness | -14 LUFS within 1 LU, true peak at most -1 dB, 80 Hz high-pass | build |
+| audio_beep | a pure tone 300 Hz to 8 kHz, 20 dB over its third-octave, level flat within 1.5 dB for 0.5 s | sound, engine |
+| audio_voice_doubling | autocorrelation peak of the voice stem at lags 5 to 300 ms | build |
+| audio_hum | a line at 50, 55 or 60 Hz, 12 dB over its neighbours, 60% of the time | build |
+| audio_voice_schedule | each voice file in the mix plan exactly once, none overlapping, none missing | build |
+
+## Review (checked by `psci.py scores` and `psci.py deliver`)
+
+| Gate | Passes when |
+|---|---|
+| style scores | every scene averages 4 or more over 7 axes with none under 3, for the current pack |
+| independent viewer | verdict pass for the current pack, and the orchestrator set `claim_match` true |
+| annotation crops | `review/crops/` holds a 100% crop of every annotation for the reviewer |
+
+A review file quotes the pack id. After any rebuild the id changes and old reviews stop counting.
+
+## Past defects and the gate that catches each
+
+| Defect seen in earlier films | Caught by |
+|---|---|
+| Overlay darkness hid the scene | `band_alpha` (render difference, ceiling 0.35), `luma`, `text_contrast` |
+| Objects below ground or outside walls | `scene_load` load assertions (`sc.inside(...)` in every archetype) |
+| Stiff humans | rigged figure with idle and walk cycles in `props.human`; `motion_floor`; reviewer defect list |
+| Spoken number differs from displayed number | `script` (numbers need facts), `caption_coverage`, `counter_facts`, `number_sync` |
+| Invisible small object | `subject_visibility` (size, contrast, time on screen); tiny figures get a marker |
+| Mixed art models | `palette`, `integer_scale`, zoom ceiling in `scene_load`, one shared sprite toolkit |
+| AI look | everything drawn by code on a pixel grid with exact palette colours; reviewer `dither` and defect list |
+| Dither crawl | `dither_shimmer`, `static_layers` (dither is fixed to the screen) |
+| Text jitter | `text_layout`, `tabular_numerals` |
+| Doubled voice, beeps, hum | the four audio detectors |

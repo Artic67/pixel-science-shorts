@@ -1,0 +1,429 @@
+{
+ "source": "measured by scripts/style_extract.py from 3 reference screenshots (not distributed)",
+ "palette": {
+  "colors": 32,
+  "method": "k-means++ in RGB on art pixels below the caption band",
+  "swatches": [
+   {
+    "hex": "#11121a",
+    "share": 0.0589
+   },
+   {
+    "hex": "#0e1335",
+    "share": 0.0349
+   },
+   {
+    "hex": "#16202c",
+    "share": 0.0707
+   },
+   {
+    "hex": "#291c20",
+    "share": 0.0471
+   },
+   {
+    "hex": "#1b1d45",
+    "share": 0.0595
+   },
+   {
+    "hex": "#242b38",
+    "share": 0.0554
+   },
+   {
+    "hex": "#2a294f",
+    "share": 0.0603
+   },
+   {
+    "hex": "#462c21",
+    "share": 0.0235
+   },
+   {
+    "hex": "#402e58",
+    "share": 0.0423
+   },
+   {
+    "hex": "#383545",
+    "share": 0.0498
+   },
+   {
+    "hex": "#55393d",
+    "share": 0.0223
+   },
+   {
+    "hex": "#424457",
+    "share": 0.057
+   },
+   {
+    "hex": "#6c451e",
+    "share": 0.0113
+   },
+   {
+    "hex": "#5f485a",
+    "share": 0.0401
+   },
+   {
+    "hex": "#5a586a",
+    "share": 0.0656
+   },
+   {
+    "hex": "#c24414",
+    "share": 0.0042
+   },
+   {
+    "hex": "#8a4e61",
+    "share": 0.0227
+   },
+   {
+    "hex": "#716a74",
+    "share": 0.052
+   },
+   {
+    "hex": "#bd615f",
+    "share": 0.0116
+   },
+   {
+    "hex": "#9f6f39",
+    "share": 0.0063
+   },
+   {
+    "hex": "#6f7896",
+    "share": 0.0145
+   },
+   {
+    "hex": "#93746f",
+    "share": 0.0148
+   },
+   {
+    "hex": "#8e8790",
+    "share": 0.048
+   },
+   {
+    "hex": "#e5834f",
+    "share": 0.0071
+   },
+   {
+    "hex": "#a39393",
+    "share": 0.0153
+   },
+   {
+    "hex": "#c3966f",
+    "share": 0.0101
+   },
+   {
+    "hex": "#9ca4b9",
+    "share": 0.007
+   },
+   {
+    "hex": "#b4a9a8",
+    "share": 0.0356
+   },
+   {
+    "hex": "#f3bd74",
+    "share": 0.006
+   },
+   {
+    "hex": "#cec6ca",
+    "share": 0.0232
+   },
+   {
+    "hex": "#dbcdbd",
+    "share": 0.0149
+   },
+   {
+    "hex": "#ede4dd",
+    "share": 0.008
+   }
+  ]
+ },
+ "grid": {
+  "native_width_estimate": 207,
+  "internal_default": [
+   270,
+   480
+  ],
+  "upscale": "nearest, integer x4 to 1080x1920"
+ },
+ "dither": {
+  "pattern": "ordered 2x2 checker (Bayer family), anchored to the screen grid",
+  "checker_share_mean": 0.0021,
+  "contrast_luma_mean": 25.7,
+  "scale_art_px": 1
+ },
+ "caption": {
+  "anchor": "top, centred",
+  "lines_seen": [
+   2,
+   2,
+   1
+  ],
+  "cap_height_ratio_w": 0.0373,
+  "first_line_top_ratio_h": 0.1198,
+  "line_pitch_ratio_w": 0.0742,
+  "text_width_ratio_max": 0.99,
+  "band_alpha_measured": [
+   0.305,
+   0.117,
+   0.537
+  ],
+  "band_alpha_max_allowed": 0.35,
+  "white_rgb": [
+   246,
+   245,
+   248
+  ],
+  "amber_rgb": [
+   237,
+   177,
+   89
+  ],
+  "case": "ALL CAPS",
+  "highlight": "key word or number in amber"
+ },
+ "depth": {
+  "layer_estimates": [
+   10,
+   8,
+   8
+  ],
+  "floor": 3
+ },
+ "lighting": {
+  "per_ref": [
+   {
+    "bright_centroid_xy": [
+     0.508,
+     0.566
+    ],
+    "mean_luma": 104.9,
+    "center40_luma": 160.0,
+    "p05_p95_luma": [
+     27.2,
+     204.0
+    ],
+    "glow_ring_ratio": 1.51,
+    "warm_light": true
+   },
+   {
+    "bright_centroid_xy": [
+     0.64,
+     0.399
+    ],
+    "mean_luma": 57.9,
+    "center40_luma": 68.3,
+    "p05_p95_luma": [
+     20.6,
+     149.7
+    ],
+    "glow_ring_ratio": 1.8,
+    "warm_light": true
+   },
+   {
+    "bright_centroid_xy": [
+     0.485,
+     0.526
+    ],
+    "mean_luma": 53.2,
+    "center40_luma": 76.5,
+    "p05_p95_luma": [
+     15.0,
+     137.1
+    ],
+    "glow_ring_ratio": 1.39,
+    "warm_light": false
+   }
+  ],
+  "mean_luma_floor": 70,
+  "center40_luma_floor": 85
+ },
+ "detail": {
+  "per_ref": [
+   {
+    "edge_share": 0.412,
+    "flat_cell_share": 0.034
+   },
+   {
+    "edge_share": 0.269,
+    "flat_cell_share": 0.208
+   },
+   {
+    "edge_share": 0.433,
+    "flat_cell_share": 0.01
+   }
+  ],
+  "edge_share_floor": 0.161,
+  "flat_cell_share_ceiling": 0.5
+ },
+ "annotation": {
+  "line_width_art_px": 1,
+  "label_case": "ALL CAPS",
+  "accent": "amber, same as the caption highlight",
+  "style": "thin leader lines, tick marks and small labels drawn inside the scene"
+ },
+ "per_ref": [
+  {
+   "ref": "ref1",
+   "screen_px_per_art_px": 1.73,
+   "grid_confidence": 0.16,
+   "native_width_estimate": 279,
+   "dither_checker_share": 0.0011,
+   "dither_contrast_luma": 36.8,
+   "caption": {
+    "lines": 2,
+    "line_rows": [
+     [
+      101,
+      119
+     ],
+     [
+      136,
+      154
+     ]
+    ],
+    "cap_height_ratio_w": 0.0373,
+    "first_line_top_ratio_h": 0.1198,
+    "line_pitch_ratio_w": 0.0725,
+    "text_width_ratio": 0.845,
+    "centered_offset_ratio": -0.0114,
+    "amber_rgb": [
+     233,
+     190,
+     105
+    ],
+    "white_rgb": [
+     245,
+     243,
+     247
+    ],
+    "band_bottom_ratio_h": 0.2716,
+    "band_alpha": 0.305,
+    "band_pad_below_text_ratio_w": 0.1553
+   },
+   "depth_layer_estimate": 10,
+   "lighting": {
+    "bright_centroid_xy": [
+     0.508,
+     0.566
+    ],
+    "mean_luma": 104.9,
+    "center40_luma": 160.0,
+    "p05_p95_luma": [
+     27.2,
+     204.0
+    ],
+    "glow_ring_ratio": 1.51,
+    "warm_light": true
+   },
+   "detail": {
+    "edge_share": 0.412,
+    "flat_cell_share": 0.034
+   }
+  },
+  {
+   "ref": "ref2",
+   "screen_px_per_art_px": 2.31,
+   "grid_confidence": 0.221,
+   "native_width_estimate": 200,
+   "dither_checker_share": 0.0022,
+   "dither_contrast_luma": 20.5,
+   "caption": {
+    "lines": 2,
+    "line_rows": [
+     [
+      100,
+      117
+     ],
+     [
+      135,
+      152
+     ]
+    ],
+    "cap_height_ratio_w": 0.0369,
+    "first_line_top_ratio_h": 0.12,
+    "line_pitch_ratio_w": 0.0759,
+    "text_width_ratio": 0.881,
+    "centered_offset_ratio": 0.0466,
+    "amber_rgb": null,
+    "white_rgb": [
+     246,
+     247,
+     252
+    ],
+    "band_bottom_ratio_h": 0.3409,
+    "band_alpha": 0.117,
+    "band_pad_below_text_ratio_w": 0.2863
+   },
+   "depth_layer_estimate": 8,
+   "lighting": {
+    "bright_centroid_xy": [
+     0.64,
+     0.399
+    ],
+    "mean_luma": 57.9,
+    "center40_luma": 68.3,
+    "p05_p95_luma": [
+     20.6,
+     149.7
+    ],
+    "glow_ring_ratio": 1.8,
+    "warm_light": true
+   },
+   "detail": {
+    "edge_share": 0.269,
+    "flat_cell_share": 0.208
+   }
+  },
+  {
+   "ref": "ref3",
+   "screen_px_per_art_px": 2.33,
+   "grid_confidence": 0.202,
+   "native_width_estimate": 207,
+   "dither_checker_share": 0.0029,
+   "dither_contrast_luma": 19.9,
+   "caption": {
+    "lines": 1,
+    "line_rows": [
+     [
+      81,
+      99
+     ]
+    ],
+    "cap_height_ratio_w": 0.0373,
+    "first_line_top_ratio_h": 0.1023,
+    "line_pitch_ratio_w": null,
+    "text_width_ratio": 0.99,
+    "centered_offset_ratio": -0.001,
+    "amber_rgb": [
+     241,
+     164,
+     74
+    ],
+    "white_rgb": [
+     248,
+     247,
+     247
+    ],
+    "band_bottom_ratio_h": 0.1995,
+    "band_alpha": 0.537,
+    "band_pad_below_text_ratio_w": 0.1224
+   },
+   "depth_layer_estimate": 8,
+   "lighting": {
+    "bright_centroid_xy": [
+     0.485,
+     0.526
+    ],
+    "mean_luma": 53.2,
+    "center40_luma": 76.5,
+    "p05_p95_luma": [
+     15.0,
+     137.1
+    ],
+    "glow_ring_ratio": 1.39,
+    "warm_light": false
+   },
+   "detail": {
+    "edge_share": 0.433,
+    "flat_cell_share": 0.01
+   }
+  }
+ ]
+}

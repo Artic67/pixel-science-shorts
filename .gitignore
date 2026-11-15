@@ -1,0 +1,24 @@
+# environments and caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# films and renders made with the kit
+films/
+stills/
+*.mp4
+*.wav
+*.npz
+build/
+!examples/**/film.json
+
+# keys and personal files
+keys.env
+*.env
+.pixelsci/
+
+# reference screenshots stay out of the repository
+refs/
+refs/bsl/
+*.webp

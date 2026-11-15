@@ -1,0 +1,490 @@
+"""Scene runtime: depth layers, camera, lights, particles, reflections, annotations. One Scene renders one
+film.json scene to float RGB frames at the internal resolution; render.py quantizes and caches them.
+
+Coordinates: archetypes draw in home-view pixels, (0, 0) top-left of the 270x480 frame at camera rest. Every layer
+canvas carries a 48 px margin on each side so the camera can travel. depth is the parallax factor: 0 is pinned to
+the screen (sky), 1 moves fully with the camera, values above 1 are foreground. Parallax is horizontal: all
+layers share the vertical travel and the zoom, so ground lines stay joined. A scene with free_parallax (space)
+applies depth to both axes and to the zoom."""
+import math
+import zlib
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+from .canvas import Canvas
+from .ease import EASES, Track, lerp, on_twos, smooth_noise, snap
+from .font import caps, draw_text, font
+
+MARGIN = 48
+
+
+def _seed(*parts):
+    return zlib.crc32("|".join(str(p) for p in parts).encode())
+
+
+class Scene:
+    def __init__(self, spec, pal, film_seed=0, fps=24, size=(270, 480)):
+        self.spec, self.pal, self.fps = spec, pal, fps
+        self.id = spec["id"]
+        self.params = dict(spec.get("params", {}))
+        self.dur = float(spec["dur"])
+        self.frames = int(round(self.dur * fps))
+        self.W, self.H = size
+        self.M = MARGIN
+        self.seed = _seed(film_seed, spec.get("seed", self.id))
+        self.tracks = {m["param"]: Track(m["keys"], m.get("ease", "inout")) for m in spec.get("motion", [])}
+        self.defaults = {}
+        self.items = []
+        self.anchors, self.values = {}, {}
+        self.events = []                     # (t, label): beats the archetype or the spec declares
+        self.asserts = []                    # (name, bbox_fn, region): objects that must stay inside a region
+        self.subject_fn, self.subject_depth = None, 1.0
+        self.info = {"depths": set(), "lights": 0, "particles": 0, "kinds": set(), "perspective_floor": False,
+                     "secondary": set(), "sim": None}
+        self.cameras = {}
+        self.moves = []
+        self.cam = (0.0, 0.0, 1.0)
+        self.text_log = {}                   # frame -> [(annotation id, bbox, text)]
+        self._yy, self._xx = np.mgrid[0:self.H, 0:self.W].astype(np.float32)
+        self._twos_cache = {}
+        self.time_scale_note = None
+        self.free_parallax = False
+
+    # ---------- parameters ----------
+    def P(self, name, t=None, default=None):
+        """Parameter value: a motion track if the spec animates it, else the spec value, else the archetype default."""
+        if name in self.tracks:
+            return self.tracks[name].at(0.0 if t is None else t)
+        if name in self.params:
+            return self.params[name]
+        if name in self.defaults:
+            return self.defaults[name]
+        return default
+
+    def rng(self, tag):
+        return np.random.default_rng(_seed(self.seed, tag))
+
+    # ---------- construction API for archetypes ----------
+    def canvas(self):
+        return Canvas(self.W + 2 * self.M, self.H + 2 * self.M, self.pal, ox=self.M, oy=self.M)
+
+    def layer(self, name, draw, depth=1.0, static=True, twos=False, drift=(0.0, 0.0)):
+        """draw(cv, t). static: drawn once. twos: redrawn every second frame (sprite animation at 12 fps).
+        Neither: redrawn every frame (camera-rate motion). drift: px/s the whole layer slides (clouds)."""
+        it = {"kind": "layer", "name": name, "draw": draw, "depth": float(depth), "static": static, "twos": twos,
+              "drift": drift}
+        if static:
+            cv = self.canvas()
+            draw(cv, 0.0)
+            it["arr"] = np.array(cv.im)
+        self.items.append(it)
+        self.info["depths"].add(round(float(depth), 2))
+        return it
+
+    def fx(self, name, fn):
+        self.items.append({"kind": "fx", "name": name, "fn": fn})
+
+    def kind(self, *names):
+        """Register distinct sprite or tile types drawn by the archetype (for the detail floor)."""
+        self.info["kinds"].update(names)
+
+    def secondary(self, *names):
+        self.info["secondary"].update(names)
+
+    def anchor(self, name, fn, depth=1.0):
+        """Named world point; fn(t) -> (x, y) or a fixed (x, y). Annotations and camera targets use anchors."""
+        self.anchors[name] = ((lambda t, p=fn: p) if not callable(fn) else fn, float(depth))
+
+    def value(self, name, fn):
+        """Named number from the simulation; fn(t). Counters display it, so the screen equals the simulation."""
+        self.values[name] = fn
+
+    def event(self, t, label):
+        if 0 <= t <= self.dur:
+            self.events.append((float(t), label))
+
+    def inside(self, name, bbox_fn, region):
+        """Load assertion: bbox_fn(t) -> (x0, y0, x1, y1) must stay inside region (x0, y0, x1, y1)."""
+        self.asserts.append((name, bbox_fn, region))
+
+    def subject(self, bbox_fn, depth=1.0):
+        self.subject_fn, self.subject_depth = (bbox_fn if callable(bbox_fn) else (lambda t, b=bbox_fn: b)), depth
+
+    def _pos(self, at, t):
+        if isinstance(at, str):
+            fn, depth = self.anchors[at]
+            x, y = fn(t)
+            return x, y, depth
+        if callable(at):
+            x, y = at(t)
+            return x, y, None
+        return at[0], at[1], None
+
+    # ---------- camera ----------
+    def set_camera(self, cam_spec):
+        cam_spec = cam_spec or {}
+        moves = cam_spec.get("moves")
+        if moves is None:
+            name = cam_spec.get("setup") or next(iter(self.cameras), None)
+            if name and name not in self.cameras:
+                raise ValueError(f"scene {self.id}: camera setup '{name}' is not one of {sorted(self.cameras)}")
+            moves = [dict(m) for m in self.cameras.get(name, [])]
+            for m in moves:
+                m["t0"], m["t1"] = m.pop("f0", 0.0) * self.dur, m.pop("f1", 1.0) * self.dur
+        self.moves = sorted(moves, key=lambda m: m["t0"])
+        self.shakes = cam_spec.get("shake", [])
+        for m in self.moves:
+            if m.get("ease", "inout") not in EASES:
+                raise ValueError(f"scene {self.id}: unknown camera ease '{m['ease']}'")
+            self.event(m["t0"], "camera")
+
+    def _cam_state(self, st, t):
+        z = float(st.get("zoom", 1.0))
+        if "anchor" in st:
+            ax, ay, _ = self._pos(st["anchor"], t)
+            x, y = ax - self.W / 2 + st.get("x", 0), ay - self.H / 2 + st.get("y", 0)
+        else:
+            x, y = float(st.get("x", 0)), float(st.get("y", 0))
+        return x, y, z
+
+    def camera_at(self, t):
+        x, y, z = 0.0, 0.0, 1.0
+        prev = None
+        for m in self.moves:
+            a = self._cam_state(m["from"], t) if "from" in m else (prev or (0.0, 0.0, 1.0))
+            b = self._cam_state(m["to"], t) if "to" in m else a
+            if t < m["t0"]:
+                if prev is None:
+                    x, y, z = a
+                break
+            k = EASES[m.get("ease", "inout")](min(1.0, (t - m["t0"]) / max(m["t1"] - m["t0"], 1e-6)))
+            x, y, z = lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)
+            prev = b
+        z = max(1.0, min(z, 2.5))
+        lim_x = self.M + self.W / 2 - self.W / (2 * z)
+        lim_y = self.M + self.H / 2 - self.H / (2 * z)
+        x, y = max(-lim_x, min(lim_x, x)), max(-lim_y, min(lim_y, y))
+        for s in getattr(self, "shakes", []):
+            u = (t - s["t"]) / s.get("dur", 0.3)
+            if 0 <= u < 1:
+                amp = s.get("amp", 2) * (1 - u)
+                x += round(amp * math.sin(u * 40))
+                y += round(amp * math.cos(u * 33))
+        if abs(z - 1.0) < 1e-6:
+            x, y = snap(x), snap(y)
+        return x, y, z
+
+    def project(self, x, y, depth=1.0, cam=None):
+        """Home-view point -> screen pixel (floats) under the current camera."""
+        cx, cy, z = cam or self.cam
+        zl, dy = self._zy(z, depth)
+        return (x - self.W / 2 - cx * depth) * zl + self.W / 2, (y - self.H / 2 - cy * dy) * zl + self.H / 2
+
+    def _zy(self, z, depth):
+        """(zoom, vertical parallax) of a layer at this depth."""
+        if self.free_parallax:
+            return 1 + (z - 1) * depth, depth
+        return z, 1.0
+
+    def _maps(self, depth, drift=(0.0, 0.0), t=0.0):
+        cx, cy, z = self.cam
+        zl, dy = self._zy(z, depth)
+        wx = self.W / 2 + cx * depth + (np.arange(self.W) + 0.5 - self.W / 2) / zl + self.M - round(drift[0] * t)
+        wy = self.H / 2 + cy * dy + (np.arange(self.H) + 0.5 - self.H / 2) / zl + self.M - round(drift[1] * t)
+        ix = np.clip(np.floor(wx).astype(np.intp), 0, self.W + 2 * self.M - 1)
+        iy = np.clip(np.floor(wy).astype(np.intp), 0, self.H + 2 * self.M - 1)
+        return iy, ix
+
+    # ---------- render ----------
+    def render(self, f, freeze=None):
+        """Frame f as float32 RGB (H, W, 3) before grade and quantize. freeze: hold animation time at this value
+        while the frame counter runs (the static-layer test uses it)."""
+        t = f / self.fps if freeze is None else freeze
+        self.t, self.f = t, f
+        self.cam = self.camera_at(t)
+        frame = np.zeros((self.H, self.W, 3), dtype=np.float32)
+        for it in self.items:
+            if it["kind"] == "fx":
+                it["fn"](frame, t, self)
+                continue
+            if it["static"]:
+                arr = it["arr"]
+            elif it["twos"]:
+                tt = on_twos(t, self.fps)
+                hit = self._twos_cache.get(it["name"])
+                if hit is None or hit[0] != tt:
+                    cv = self.canvas()
+                    it["draw"](cv, tt)
+                    hit = (tt, np.array(cv.im))
+                    self._twos_cache[it["name"]] = hit
+                arr = hit[1]
+            else:
+                cv = self.canvas()
+                it["draw"](cv, t)
+                arr = np.array(cv.im)
+            iy, ix = self._maps(it["depth"], it["drift"], t)
+            src = arr[iy][:, ix]
+            a = src[..., 3]
+            if a.min() == 255:
+                frame[:] = src[..., :3]
+            else:
+                soft = (a > 0) & (a < 255)
+                solid = a == 255
+                frame[solid] = src[..., :3][solid]
+                if soft.any():
+                    al = (a[soft].astype(np.float32) / 255)[:, None]
+                    frame[soft] = frame[soft] * (1 - al) + src[..., :3][soft] * al
+        self._annotate(frame, t, f)
+        return frame
+
+    # ---------- light ----------
+    def light(self, at, radius, color="gold", intensity=0.5, flicker=0.0, depth=1.0, seed=0.0, gate=None):
+        """Additive radial glow. at: anchor name, (x, y) or fn(t). gate: fn(t) -> 0..1 brightness."""
+        col = np.array(self.pal.c(color)[:3], dtype=np.float32)
+        self.info["lights"] += 1
+
+        def fn(frame, t, sc):
+            x, y, d = sc._pos(at, t)
+            sx, sy = sc.project(x, y, depth if d is None else d)
+            r = radius * sc._zy(sc.cam[2], depth if d is None else d)[0]
+            k = intensity * (1 + flicker * smooth_noise(on_twos(t), seed)) * (gate(t) if gate else 1.0)
+            if k <= 0:
+                return
+            x0, x1 = int(max(0, sx - r)), int(min(sc.W, sx + r + 1))
+            y0, y1 = int(max(0, sy - r)), int(min(sc.H, sy + r + 1))
+            if x1 <= x0 or y1 <= y0:
+                return
+            dd = np.sqrt((sc._xx[y0:y1, x0:x1] - sx) ** 2 + (sc._yy[y0:y1, x0:x1] - sy) ** 2)
+            v = np.clip(1 - dd / r, 0, 1) ** 2 * k
+            frame[y0:y1, x0:x1] += v[..., None] * col
+        self.fx("light", fn)
+
+    def shaft(self, top, bottom, w_top, w_bottom, color="gold", intensity=0.3, depth=1.0, seed=0.0):
+        """Light shaft: a cone from top (x, y) to bottom (x, y), additive, brightest near the top."""
+        col = np.array(self.pal.c(color)[:3], dtype=np.float32)
+        self.info["lights"] += 1
+
+        def fn(frame, t, sc):
+            (ax, ay), (bx, by) = sc.project(*top, depth), sc.project(*bottom, depth)
+            zl = sc._zy(sc.cam[2], depth)[0]
+            dx, dy = bx - ax, by - ay
+            ln = math.hypot(dx, dy) or 1.0
+            nx, ny = -dy / ln, dx / ln
+            wa, wb = w_top * zl / 2, w_bottom * zl / 2
+            im = Image.new("L", (sc.W, sc.H), 0)
+            ImageDraw.Draw(im).polygon([(ax - nx * wa, ay - ny * wa), (ax + nx * wa, ay + ny * wa),
+                                        (bx + nx * wb, by + ny * wb), (bx - nx * wb, by - ny * wb)], fill=255)
+            m = np.asarray(im) > 0
+            along = np.clip(((sc._xx - ax) * dx + (sc._yy - ay) * dy) / (ln * ln), 0, 1)
+            k = intensity * (1 + 0.12 * smooth_noise(on_twos(t), seed))
+            frame[m] += ((1 - 0.65 * along[m]) * k)[:, None] * col
+        self.fx("shaft", fn)
+
+    def vignette(self, strength=0.18, color="indigo"):
+        col = np.array(self.pal.c(color)[:3], dtype=np.float32)
+        r = np.sqrt(((self._xx - self.W / 2) / (self.W / 2)) ** 2 + ((self._yy - self.H / 2) / (self.H / 2)) ** 2)
+        v = (np.clip(r - 0.75, 0, 1) * strength * 1.6)[..., None]
+
+        def fn(frame, t, sc):
+            frame[:] = frame * (1 - v) + col * v
+        self.fx("vignette", fn)
+
+    def reflect(self, horizon, depth=1.0, strength=0.55, tint="navy", wave=1.6, glint="cream0", glints=40):
+        """Water reflection: mirror the picture above the horizon into the water below it, with row displacement
+        that moves in time, a tint, and glints. Call after the layers that should be reflected."""
+        tcol = np.array(self.pal.c(tint)[:3], dtype=np.float32)
+        gcol = np.array(self.pal.c(glint)[:3], dtype=np.float32)
+        rng = self.rng("glints")
+        gx, gy, gp = rng.random(glints), rng.random(glints) ** 1.5, rng.random(glints) * 6.28
+        self.secondary("water shimmer", "reflection displacement")
+
+        def fn(frame, t, sc):
+            _, hy = sc.project(0, horizon, depth)
+            hy = int(round(hy))
+            if hy >= sc.H - 2:
+                return
+            rows = np.arange(max(hy, 0), sc.H)
+            dist = rows - hy
+            src = np.clip(hy - 1 - dist, 0, sc.H - 1)
+            amp = np.minimum(wave * (0.4 + dist / 40.0), 4.0)
+            shift = np.round(amp * np.sin(dist * 0.55 + t * 2.2) + 0.6 * np.sin(dist * 1.9 - t * 3.1)).astype(int)
+            cols = np.clip(np.arange(sc.W)[None, :] + shift[:, None], 0, sc.W - 1)
+            mirrored = frame[src[:, None], cols]
+            k = (strength * np.clip(1 - dist / (sc.H * 0.9), 0.35, 1))[:, None, None]
+            frame[rows] = frame[rows] * (1 - k) + (mirrored * 0.8 + tcol * 0.2) * k
+            px = (gx * sc.W).astype(int)
+            py = (hy + 2 + gy * (sc.H - hy - 4)).astype(int)
+            on = np.sin(t * 3.0 + gp) > 0.55
+            for x, y in zip(px[on], py[on]):
+                if 0 <= y < sc.H:
+                    frame[y, max(0, x - 1):x + 2] = gcol
+        self.fx("reflect", fn)
+
+    # ---------- particles ----------
+    def particles(self, name, region, count, vel=(0.0, -6.0), life=4.0, colors=("gold",), sway=(2.0, 0.5), depth=1.0,
+                  size=1, streak=0, twinkle=0.0, gate=None, spread_life=0.4, additive=False):
+        """Ambient particle system, a pure function of time (any frame can be rendered alone).
+        region (x, y, w, h) is where particles are born; vel in px/s; sway (amplitude px, frequency Hz);
+        streak: extra pixels drawn along the velocity (rain); twinkle 0..1: share of time a particle is dark;
+        gate: fn(t) -> 0..1 share of particles alive."""
+        cols = [np.array(self.pal.c(c)[:3], dtype=np.float32) for c in colors]
+        rng = self.rng("p_" + name)
+        off = rng.random(count)
+        lifes = life * (1 + spread_life * (rng.random(count) - 0.5))
+        ids = np.arange(count, dtype=np.float64)
+        ph2 = rng.random(count) * 6.28
+        self.info["particles"] += 1
+        self.secondary(name)
+        vx, vy = vel
+        vl = math.hypot(vx, vy) or 1.0
+
+        def h(a, b, c):
+            return np.modf(np.abs(np.sin(a * 12.9898 + b * 78.233 + c) * 43758.5453))[0]
+
+        def fn(frame, t, sc):
+            u = t / lifes + off
+            cyc = np.floor(u)
+            ph = u - cyc
+            x = region[0] + h(ids, cyc, 1.0) * region[2] + vx * ph * lifes + sway[0] * np.sin(6.283 * sway[1] * t + ph2)
+            y = region[1] + h(ids, cyc, 2.0) * region[3] + vy * ph * lifes
+            vis = (ph > 0.06) & (ph < 0.94)
+            if twinkle:
+                vis &= np.sin(t * (2.0 + 3.0 * off) + ph2) > (twinkle * 2 - 1)
+            if gate:
+                vis &= h(ids, 0.0, 3.0) < gate(t)
+            sx, sy = sc.project(x, y, depth)
+            sx, sy = np.floor(sx).astype(int), np.floor(sy).astype(int)
+            ci = np.minimum((ph * len(cols)).astype(int), len(cols) - 1)
+            for k in range(streak + 1):
+                px = sx - np.round(k * vx / vl).astype(int)
+                py = sy - np.round(k * vy / vl).astype(int)
+                for dy in range(size):
+                    for dx in range(size):
+                        qx, qy = px + dx, py + dy
+                        ok = vis & (qx >= 0) & (qx < sc.W) & (qy >= 0) & (qy < sc.H)
+                        for j, col in enumerate(cols):
+                            m = ok & (ci == j)
+                            if additive:
+                                frame[qy[m], qx[m]] += col * 0.5
+                            else:
+                                frame[qy[m], qx[m]] = col
+        self.fx("particles:" + name, fn)
+
+    # ---------- annotations ----------
+    def _annotate(self, frame, t, f):
+        notes = self.spec.get("annotations", [])
+        log = []
+        fnt = font("label8")
+        ink = self.pal.c("cream1")
+        amber = self.pal.c("amber")
+        dark = self.pal.c("ink")
+        tt = on_twos(t, self.fps)
+        extra = []
+        if self.time_scale_note:
+            extra.append({"id": "_speed", "type": "tag", "text": self.time_scale_note, "x": 8, "y": self.H - 16,
+                          "t": [0, self.dur]})
+        for i, n in enumerate(list(notes) + extra):
+            t0, t1 = n.get("t", [0, self.dur])
+            if not (t0 <= t < t1):
+                continue
+            age = t - t0
+            grow = min(1.0, age / 0.25)
+            col = amber if n.get("accent", True) else ink
+            kind = n.get("type", "label")
+            nid = n.get("id", f"a{i}")
+            text = n.get("text", "")
+            if "value" in n:
+                v = self.values[n["value"]](tt)
+                text = n.get("fmt", "{v:.1f}").format(v=v)
+            text = caps(text)
+            shown = text if age >= 0.25 + 0.03 * len(text) else text[:max(0, int((age - 0.2) / 0.03))]
+            if kind == "tag":
+                box = draw_text(frame, text, int(n["x"]), int(n["y"]), col, fnt, dark)
+                log.append((nid, box, text))
+                continue
+            ax, ay, d = self._pos(n["anchor"], t) if "anchor" in n else (n.get("ax", 0), n.get("ay", 0), None)
+            sx, sy = self.project(ax, ay, 1.0 if d is None else d)
+            sx, sy = snap(sx), snap(sy)
+            if kind in ("label", "counter"):
+                if "x" in n:
+                    tx, ty = int(n["x"]), int(n["y"])
+                else:                                   # fixed in the screen from where the anchor was at t0
+                    ax0, ay0, d0 = self._pos(n["anchor"], t0)
+                    cam0 = self.camera_at(t0)
+                    px0, py0 = self.project(ax0, ay0, 1.0 if d0 is None else d0, cam0)
+                    tx, ty = snap(px0 + n.get("dx", 18)), snap(py0 + n.get("dy", -18))
+                scl = int(n.get("size", 1))
+                w = fnt.width(text) * scl
+                tx = max(4, min(self.W - w - 4, tx))
+                ty = max(100, min(self.H - 12, ty))
+                ex = tx - 3 if tx > sx else tx + w + 2
+                ey = ty + (fnt.cap_height * scl) // 2
+                mx, my = snap(lerp(sx, ex, grow)), snap(lerp(sy, ey, grow))
+                _line(frame, sx, sy + 1, mx, my + 1, dark, 1)
+                _line(frame, sx, sy, mx, my, col, 1)
+                frame[max(0, sy - 1):sy + 2, max(0, sx - 1):sx + 2] = col
+                if shown:
+                    box = draw_text(frame, shown, tx, ty, col, fnt, dark, scale=scl)
+                    log.append((nid, (tx, ty, tx + w, ty + fnt.cap_height * scl), text))
+            elif kind == "dim":
+                bx, by, d2 = self._pos(n["b"], t)
+                ex, ey = self.project(bx, by, 1.0 if d2 is None else d2)
+                ex, ey = snap(lerp(sx, ex, grow)), snap(lerp(sy, ey, grow))
+                _line(frame, sx, sy + 1, ex, ey + 1, dark, 1)
+                _line(frame, sx, sy, ex, ey, col, 1)
+                ln = math.hypot(ex - sx, ey - sy) or 1
+                nx, ny = -(ey - sy) / ln * 3, (ex - sx) / ln * 3
+                for px, py in ((sx, sy), (ex, ey)):
+                    _line(frame, snap(px - nx), snap(py - ny), snap(px + nx), snap(py + ny), col, 1)
+                if shown and grow >= 1:
+                    tx = snap((sx + ex) / 2 + n.get("dx", 5))
+                    ty = snap((sy + ey) / 2 + n.get("dy", -3))
+                    w = fnt.width(text)
+                    tx = max(4, min(self.W - w - 4, tx))
+                    draw_text(frame, shown, tx, ty, col, fnt, dark)
+                    log.append((nid, (tx, ty, tx + w, ty + fnt.cap_height), text))
+            elif kind == "ring":
+                r = n.get("r", 10) + (1.5 * math.sin(tt * 5) if n.get("pulse", True) else 0)
+                r *= 0.4 + 0.6 * EASES["overshoot"](grow)
+                _ring(frame, sx, sy, r, col)
+            elif kind == "arrow":
+                ex, ey = sx + n.get("dx", 0), sy + n.get("dy", -20)
+                mx, my = snap(lerp(ex, sx, grow * 0.8)), snap(lerp(ey, sy, grow * 0.8))
+                _line(frame, ex, ey + 1, mx, my + 1, dark, 1)
+                _line(frame, ex, ey, mx, my, col, 1)
+                ang = math.atan2(my - ey, mx - ex)
+                for da in (2.6, -2.6):
+                    _line(frame, mx, my, snap(mx + 4 * math.cos(ang + da)), snap(my + 4 * math.sin(ang + da)), col, 1)
+        self.text_log[f] = log
+
+    # ---------- summary for gates ----------
+    def describe(self):
+        inf = self.info
+        return {"id": self.id, "archetype": self.spec["archetype"], "frames": self.frames,
+                "depth_layers": len(inf["depths"]), "perspective_floor": inf["perspective_floor"],
+                "lights": inf["lights"], "particles": inf["particles"], "kinds": sorted(inf["kinds"]),
+                "secondary": sorted(inf["secondary"]), "sim": inf["sim"],
+                "events": sorted(self.events), "values": sorted(self.values), "anchors": sorted(self.anchors)}
+
+
+def _line(frame, x0, y0, x1, y1, col, width=1):
+    H, W = frame.shape[:2]
+    n = int(max(abs(x1 - x0), abs(y1 - y0))) + 1
+    xs = np.round(np.linspace(x0, x1, n)).astype(int)
+    ys = np.round(np.linspace(y0, y1, n)).astype(int)
+    r = width // 2
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            qx, qy = xs + dx, ys + dy
+            ok = (qx >= 0) & (qx < W) & (qy >= 0) & (qy < H)
+            frame[qy[ok], qx[ok]] = col
+
+
+def _ring(frame, cx, cy, r, col):
+    H, W = frame.shape[:2]
+    n = max(12, int(r * 7))
+    a = np.linspace(0, 2 * math.pi, n, endpoint=False)
+    xs, ys = np.round(cx + r * np.cos(a)).astype(int), np.round(cy + r * np.sin(a)).astype(int)
+    ok = (xs >= 0) & (xs < W) & (ys >= 0) & (ys < H)
+    frame[ys[ok], xs[ok]] = col

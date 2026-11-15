@@ -1,0 +1,484 @@
+"""QC gates. Every gate is a function that returns {"ok": bool, "detail": str, ...numbers}; a False fails the build.
+
+Picture gates read the cached scene frames (palette indices, no captions) and the assembled frames (with captions).
+run_all() runs every automatic gate; the two review gates (style scores, independent viewer) read files the
+reviewer agent writes and are checked at delivery. references/qc.md documents each gate and the defect it catches."""
+import json
+import re
+import subprocess
+from pathlib import Path
+
+import numpy as np
+
+from . import preset, read_json
+from .captions import render as caption_render
+from .font import font
+from .palette import Palette
+from .render import caption_cfg, film_frames, load_scene
+from .spec import number_tokens
+
+LUMA = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+
+
+def _ok(ok, detail, **extra):
+    return dict({"ok": bool(ok), "detail": detail}, **extra)
+
+
+class Ctx:
+    """Everything the picture gates need, loaded once."""
+
+    def __init__(self, film, tl, paths, film_dir):
+        self.film, self.tl, self.paths, self.dir = film, tl, paths, Path(film_dir)
+        self.pal = Palette()
+        self.p = preset()
+        self.p["caption"] = caption_cfg(film)
+        self.luma_lut = (self.pal.rgb.astype(np.float32) @ LUMA)
+        self.scenes = {}
+        for s in tl["scenes"]:
+            frames, meta = load_scene(paths[s["id"]])
+            self.scenes[s["id"]] = (frames[:s["frames"]], meta)
+        self.final = np.stack([fr for _, fr in film_frames(film, tl, paths, True, self.pal)])
+        self.clean = np.concatenate([self.scenes[s["id"]][0] for s in tl["scenes"]])
+        self.fps = tl["fps"]
+        self.cuts = [int(round(s["t"] * self.fps)) for s in tl["scenes"]][1:]
+
+    def L(self, idx):
+        return self.luma_lut[idx]
+
+
+# ---------------- picture ----------------
+def g_palette(c):
+    n = len(c.pal.rgb)
+    inks = set(c.pal.inks)
+    scene_vals = set(np.unique(c.clean).tolist())
+    bad_scene = sorted(scene_vals & inks)
+    final_vals = set(np.unique(c.final).tolist())
+    cap_rows = np.zeros(c.final.shape[1], bool)
+    cfg = c.p["caption"]
+    cap_rows[max(0, cfg["top_y"] - cfg["band_pad_y"]):cfg["top_y"] + cfg["line_pitch"] + 16 + cfg["band_pad_y"]] = True
+    ink_outside = int(np.isin(c.final[:, ~cap_rows], list(inks)).sum())
+    ok = max(final_vals) < n and not bad_scene and ink_outside == 0
+    return _ok(ok, f"{len(final_vals)} of {n} palette colours used; caption inks in scene art: {len(bad_scene)}; "
+               f"caption ink outside the caption rows: {ink_outside} px", colors_used=len(final_vals))
+
+
+def g_integer_scale(c, mp4):
+    """The delivered file is the internal frame times an integer, and decoded frames are made of flat blocks."""
+    info = probe(mp4)
+    W, H = c.final.shape[2], c.final.shape[1]
+    sx, sy = info["width"] / W, info["height"] / H
+    if sx != sy or sx != int(sx):
+        return _ok(False, f"output {info['width']}x{info['height']} is not an integer multiple of {W}x{H}")
+    k = int(sx)
+    f = min(len(c.final) - 1, int(1.0 * c.fps))
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{f / c.fps:.4f}", "-i", str(mp4), "-frames:v", "1",
+                          "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True).stdout
+    img = np.frombuffer(raw, np.uint8).reshape(info["height"], info["width"], 3).astype(np.float32)
+    blocks = img.reshape(H, k, W, k, 3)
+    within = float(np.abs(blocks - blocks.mean((1, 3), keepdims=True)).mean())
+    return _ok(within < 4.0, f"scale x{k}; mean deviation inside a {k}x{k} block after H.264: {within:.2f} of 255 (limit 4)",
+               scale=k, block_dev=round(within, 2))
+
+
+def g_static(c):
+    bad = [(sid, m["static_diff_px"], m["determinism_diff_px"]) for sid, (_, m) in c.scenes.items()
+           if m["static_diff_px"] or m["determinism_diff_px"]]
+    return _ok(not bad, "frozen-time frames identical and out-of-order render identical in every scene" if not bad
+               else f"scenes with pixel differences (scene, frozen diff, order diff): {bad}")
+
+
+def g_shimmer(c, limit=0.012):
+    """Dither shimmer: share of pixels that flip A-B-A over three frames while the camera is still."""
+    worst = (0.0, None)
+    for sid, (fr, m) in c.scenes.items():
+        cams = m["cams"]
+        flips, n = 0.0, 0
+        for i in range(0, len(fr) - 2, 3):
+            if cams[i] == cams[i + 1] == cams[i + 2]:
+                aba = (fr[i] != fr[i + 1]) & (fr[i] == fr[i + 2])
+                flips += aba.mean()
+                n += 1
+        if n and flips / n > worst[0]:
+            worst = (flips / n, sid)
+    return _ok(worst[0] <= limit, f"worst A-B-A flip share with a still camera: {worst[0] * 100:.2f}% in {worst[1]} (limit {limit * 100:.1f}%)",
+               worst=round(worst[0], 4))
+
+
+def _mad_series(c):
+    L = c.L(c.clean)
+    return np.abs(np.diff(L, axis=0)).mean((1, 2))
+
+
+def g_motion_floor(c):
+    d = _mad_series(c)
+    for cut in c.cuts:
+        if 0 < cut <= len(d):
+            d[cut - 1] = np.nan
+    win = c.fps
+    floor = c.p["motion"]["mad_floor"]
+    low = []
+    for s in range(0, len(d) - win + 1, win // 2):
+        v = float(np.nanmean(d[s:s + win]))
+        if v < floor:
+            low.append((round(s / c.fps, 1), round(v, 2)))
+    return _ok(not low, f"mean abs frame difference per 1 s window, captions excluded: min {float(np.nanmin([np.nanmean(d[s:s + win]) for s in range(0, len(d) - win + 1, win // 2)])):.2f} (floor {floor})"
+               + (f"; still windows at {low[:6]}" if low else ""), low=low[:20])
+
+
+def visual_events(c):
+    """Times of declared visual events: cuts, caption changes, annotation in/out, camera moves, motion keys, beats."""
+    ev = [0.0]
+    for s in c.tl["scenes"]:
+        ev.append(s["t"])
+        for t, _ in c.scenes[s["id"]][1]["events"]:
+            ev.append(s["t"] + t)
+    for cap in c.tl["captions"]:
+        ev.append(cap["t"])
+        if cap.get("reveal_t", cap["t"]) > cap["t"] + 0.05:
+            ev.append(cap["reveal_t"])
+    return sorted(set(round(e, 3) for e in ev if e <= c.tl["duration"]))
+
+
+def g_events(c):
+    """No stretch over the limit without a visual event. An event is declared (see visual_events) or measured:
+    a moment where at least 5% of the pixels differ from half a second earlier."""
+    lim = c.p["storyboard"]["max_gap_without_event_s"]
+    ev = visual_events(c)
+    half = c.fps // 2
+    novelty = np.array([(c.clean[i] != c.clean[i - half]).mean() for i in range(half, len(c.clean))])
+    measured = [(i + half) / c.fps for i in np.where(novelty > 0.05)[0]]
+    allv = np.array(sorted(set(ev) | set(np.round(measured, 2))) + [c.tl["duration"]])
+    gaps = np.diff(allv)
+    worst = float(gaps.max()) if len(gaps) else 0.0
+    at = float(allv[int(gaps.argmax())]) if len(gaps) else 0.0
+    dgap = np.diff(np.array(ev + [c.tl["duration"]]))
+    return _ok(worst <= lim, f"longest stretch without a visual event: {worst:.2f} s at {at:.1f} s (limit {lim}); "
+               f"declared events {len(ev)}, longest declared gap {float(dgap.max()):.2f} s", worst=round(worst, 2),
+               declared=len(ev))
+
+
+def g_pops(c):
+    """One-frame pops: a frame unlike both neighbours while the neighbours agree with each other."""
+    L = c.L(c.clean)
+    ratio = c.p["motion"]["pop_ratio"]
+    pops = []
+    cuts = set(c.cuts) | {x - 1 for x in c.cuts} | {x + 1 for x in c.cuts}
+    for i in range(1, len(L) - 1):
+        if i in cuts:
+            continue
+        a = np.abs(L[i] - L[i - 1]).mean()
+        b = np.abs(L[i + 1] - L[i]).mean()
+        s = np.abs(L[i + 1] - L[i - 1]).mean()
+        if min(a, b) > 3.0 and min(a, b) > ratio * max(s, 0.25):
+            pops.append(round(i / c.fps, 2))
+    return _ok(not pops, "no one-frame pops" if not pops else f"one-frame pops at {pops[:8]} s")
+
+
+def g_loop(c):
+    """Loop seam: the last frame should sit close to the first (same place, same palette mood)."""
+    a, b = c.clean[0], c.clean[-1]
+    n = len(c.pal.rgb)
+    ha, hb = np.bincount(a.ravel(), minlength=n).astype(float), np.bincount(b.ravel(), minlength=n).astype(float)
+    hist = float((np.minimum(ha, hb)).sum() / ha.sum())
+    la, lb = c.L(a).reshape(48, 10, 27, 10).mean((1, 3)), c.L(b).reshape(48, 10, 27, 10).mean((1, 3))
+    corr = float(np.corrcoef(la.ravel(), lb.ravel())[0, 1])
+    sim = 0.5 * hist + 0.5 * max(0.0, corr)
+    need = c.p["motion"]["loop_seam_min"]
+    return _ok(sim >= need, f"first/last frame similarity {sim:.2f} (palette overlap {hist:.2f}, layout correlation {corr:.2f}; need {need})",
+               similarity=round(sim, 3))
+
+
+# ---------------- light ----------------
+def g_luma(c):
+    lo_mean, lo_center = c.p["light"]["mean_luma_min"], c.p["light"]["center40_luma_min"]
+    H, W = c.final.shape[1:]
+    ys, xs = slice(int(H * 0.3), int(H * 0.7)), slice(int(W * 0.3), int(W * 0.7))
+    rows, bad = [], []
+    for s in c.tl["scenes"]:
+        a = int(round(s["t"] * c.fps))
+        L = c.L(c.final[a:a + s["frames"]:3])
+        mean, center = float(L.mean()), float(L[:, ys, xs].mean())
+        rows.append((s["id"], round(mean), round(center)))
+        if mean < lo_mean or center < lo_center:
+            bad.append((s["id"], round(mean), round(center)))
+    return _ok(not bad, f"per scene (id, mean luma, centre-40% luma): {rows}; floors {lo_mean}/{lo_center}"
+               + (f"; too dark: {bad}" if bad else ""), scenes=rows)
+
+
+def g_band_alpha(c):
+    """Caption band darkness measured from the render: with-caption against without, text pixels excluded."""
+    cfg = c.p["caption"]
+    worst, n = 0.0, 0
+    for cap in c.tl["captions"]:
+        f = min(len(c.final) - 1, int(round((cap["t"] + cap["end"]) / 2 * c.fps)))
+        r = caption_render(cap["text"], c.pal, cfg, (c.final.shape[2], c.final.shape[1]))
+        y0, y1 = r["band"]
+        text = (r["ink"] | r["amber"] | r["rim"])[y0 + 1:y1 - 1]
+        a = c.L(c.clean[f][y0 + 1:y1 - 1])[~text]
+        b = c.L(c.final[f][y0 + 1:y1 - 1])[~text]
+        alpha = 1 - float(b.mean()) / max(1.0, float(a.mean()))
+        worst, n = max(worst, alpha), n + 1
+    lim = cfg["band_alpha_max"]
+    return _ok(worst <= lim + 1e-6, f"caption band alpha by render difference: worst {worst:.3f} over {n} captions (limit {lim})",
+               worst=round(worst, 3))
+
+
+def _rel_lum(rgb):
+    v = np.asarray(rgb, dtype=np.float64) / 255
+    v = np.where(v <= 0.03928, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+    return v @ np.array([0.2126, 0.7152, 0.0722])
+
+
+def g_text_contrast(c):
+    """WCAG contrast of caption ink against the two pixels around each letter (its outline and the banded scene)."""
+    cfg = c.p["caption"]
+    need = c.p["light"]["text_contrast_min"]
+    worst = (99.0, None)
+    for cap in c.tl["captions"]:
+        f = min(len(c.final) - 1, int(round((cap["t"] + cap["end"]) / 2 * c.fps)))
+        r = caption_render(cap["text"], c.pal, cfg, (c.final.shape[2], c.final.shape[1]))
+        text = r["ink"] | r["amber"]
+        near = np.zeros_like(text)                          # what the eye sees around a letter: outline and band
+        for dy in range(-2, 3):
+            for dx in range(-2, 3):
+                near |= np.roll(np.roll(text, dy, 0), dx, 1)
+        near &= ~text
+        back = _rel_lum(c.pal.rgb[c.final[f][near]]).mean()
+        for name, mask in (("ink", r["ink"]), ("highlight", r["amber"])):
+            if mask.any():
+                fg = _rel_lum(c.pal.c(cfg[name]))
+                ratio = (max(fg, back) + 0.05) / (min(fg, back) + 0.05)
+                if ratio < worst[0]:
+                    worst = (float(ratio), f"{name} in '{cap['text'][:30]}'")
+    return _ok(worst[0] >= need, f"lowest caption contrast {worst[0]:.1f}:1 ({worst[1]}); need {need}:1", worst=round(worst[0], 2))
+
+
+# ---------------- text ----------------
+def g_text_layout(c):
+    """Annotation text: no jitter (top-left fixed while shown), whole pixels, at most two blocks at once, clear of
+    the caption band and of each other. Captions: one at a time, on screen long enough to read."""
+    cfg = c.p["caption"]
+    band_bottom = cfg["top_y"] + cfg["line_pitch"] + 10 + cfg["band_pad_y"]
+    problems = []
+    for sid, (_, m) in c.scenes.items():
+        first = {}
+        for f, items in sorted(m["text_log"].items(), key=lambda kv: int(kv[0])):
+            if len(items) > 2:
+                problems.append(f"{sid} f{f}: {len(items)} text blocks at once")
+            for i, (nid, box, text) in enumerate(items):
+                if nid in first and first[nid] != box[:2]:
+                    problems.append(f"{sid}: text '{nid}' moved from {first[nid]} to {box[:2]} (jitter)")
+                first.setdefault(nid, box[:2])
+                if any(v != int(v) for v in box):
+                    problems.append(f"{sid}: text '{nid}' is not on whole pixels")
+                if box[1] < band_bottom and nid != "_speed":
+                    problems.append(f"{sid}: text '{nid}' sits in the caption band rows")
+                for nid2, b2, _ in items[i + 1:]:
+                    if box[0] < b2[2] and b2[0] < box[2] and box[1] < b2[3] and b2[1] < box[3]:
+                        problems.append(f"{sid}: text blocks '{nid}' and '{nid2}' overlap")
+    caps = c.tl["captions"]
+    for a, b in zip(caps, caps[1:]):
+        if b["t"] < a["end"] - 1e-6:
+            problems.append(f"captions overlap at {b['t']} s")
+    for cap in caps:
+        if cap["end"] - cap["t"] < 0.7:
+            problems.append(f"caption '{cap['text'][:24]}' is up for only {cap['end'] - cap['t']:.2f} s")
+    problems = sorted(set(problems))
+    return _ok(not problems, "annotation text is fixed, on whole pixels, clear of the caption; captions one at a time"
+               if not problems else "; ".join(problems[:6]), count=len(problems))
+
+
+def g_tabular(c):
+    bad = []
+    for name in (c.p["caption"]["font"], c.p["label"]["font"]):
+        f = font(name)
+        adv = {f.glyph(d)[0] for d in "0123456789"}
+        if len(adv) != 1:
+            bad.append(name)
+    widths = []
+    for sid, (_, m) in c.scenes.items():
+        by = {}
+        for f, items in m["text_log"].items():
+            for nid, box, text in items:
+                by.setdefault((nid, len(text)), set()).add(box[2] - box[0])
+        widths += [f"{sid}:{k[0]}" for k, v in by.items() if len(v) > 1]
+    return _ok(not bad and not widths, "digits share one advance in both fonts; counters keep their width"
+               if not (bad or widths) else f"fonts without tabular digits: {bad}; counters that change width: {widths[:5]}")
+
+
+def g_caption_coverage(c):
+    """The film works on mute: captions cover the narration, and what a caption shows was said in its line."""
+    v = c.tl["voice"]
+    total = sum(x["speech"][1] - x["speech"][0] for x in v) or 1.0
+    covered = 0.0
+    for x in v:
+        for cap in c.tl["captions"]:
+            covered += max(0.0, min(x["speech"][1], cap["end"]) - max(x["speech"][0], cap["t"]))
+    share = covered / total
+    text = {x["id"]: x["text"] for x in v}
+    mismatch = []
+    for cap in c.tl["captions"]:
+        said = set(number_tokens(text[cap["voice"]]))
+        for num in number_tokens(cap["text"]):
+            if num not in said:
+                mismatch.append(f"caption '{cap['text']}' shows {num}, line {cap['voice']} does not say it")
+    ok = share >= 0.85 and not mismatch
+    return _ok(ok, f"captions cover {share * 100:.0f}% of narration time (need 85%)" + ("; " + "; ".join(mismatch[:4]) if mismatch else ""),
+               share=round(share, 3))
+
+
+def g_number_sync(c, limit=0.5):
+    cues = c.tl["cues"]
+    late = [(q["number"], q["voice"], round(q["shown_t"] - q["spoken_t"], 2)) for q in cues if abs(q["shown_t"] - q["spoken_t"]) > limit]
+    worst = max((abs(q["shown_t"] - q["spoken_t"]) for q in cues), default=0.0)
+    return _ok(not late, f"{len(cues)} number cues, worst offset {worst:.2f} s (limit {limit})" + (f"; off: {late[:5]}" if late else ""),
+               cues=len(cues), worst=round(worst, 2))
+
+
+# ---------------- scene ----------------
+def g_scene_load(c):
+    """Load assertions (objects inside their ground and walls) and the detail floor of every scene."""
+    problems = []
+    for sid, (_, m) in c.scenes.items():
+        for a in m["asserts"]:
+            if not a["ok"]:
+                problems.append(f"{sid}: '{a['name']}' leaves its region by {a['outside_px']} px at {a['t']} s")
+        if not (m["depth_layers"] >= 3 or m["perspective_floor"]):
+            problems.append(f"{sid}: {m['depth_layers']} depth layers and no perspective floor (need 3)")
+        if m["lights"] < 1:
+            problems.append(f"{sid}: no light source")
+        if m["particles"] < 1:
+            problems.append(f"{sid}: no ambient particle system")
+        if len(m["kinds"]) < 8:
+            problems.append(f"{sid}: only {len(m['kinds'])} sprite or tile types (need 8)")
+        if not m["secondary"]:
+            problems.append(f"{sid}: no secondary motion")
+        if max(z for _, _, z in m["cams"]) > 2.5:
+            problems.append(f"{sid}: camera zoom above 2.5 breaks the shared pixel size")
+    n = sum(len(m["asserts"]) for _, m in c.scenes.values())
+    return _ok(not problems, f"{n} load assertions hold; every scene meets the detail floor" if not problems else "; ".join(problems[:6]),
+               count=len(problems))
+
+
+def g_subject(c):
+    """The subject is on screen, big enough, clear of the caption and separable from what is around it."""
+    cfg = c.p["caption"]
+    band_bottom = cfg["top_y"] + cfg["line_pitch"] + 10 + cfg["band_pad_y"]
+    H, W = c.clean.shape[1:]
+    problems, rows = [], []
+    for sid, (fr, m) in c.scenes.items():
+        if not m["subject"]:
+            problems.append(f"{sid}: archetype declares no subject")
+            continue
+        vis, contrast, size = 0, [], []
+        n = len(fr)
+        for f in range(0, n, 6):
+            x0, y0, x1, y1 = m["subject"][f]
+            w, h = x1 - x0, y1 - y0
+            ix0, iy0, ix1, iy1 = max(0, x0), max(band_bottom, y0), min(W, x1), min(H, y1)
+            inside = max(0, ix1 - ix0) * max(0, iy1 - iy0) / max(1.0, w * h)
+            size.append(min(w, h))
+            if inside >= 0.6:
+                vis += 1
+                a, b, cc, d = int(ix0), int(iy0), int(ix1), int(iy1)
+                L = c.L(fr[f])
+                box = L[b:d, a:cc]
+                pad = 8
+                ring = L[max(0, b - pad):min(H, d + pad), max(0, a - pad):min(W, cc + pad)]
+                ring_mean = (ring.sum() - box.sum()) / max(1, ring.size - box.size)
+                edges = (np.abs(np.diff(box, axis=1)) > 12).mean() if box.shape[1] > 1 else 0
+                contrast.append(max(abs(float(box.mean()) - float(ring_mean)), float(edges) * 100))
+        share = vis / max(1, len(range(0, n, 6)))
+        cmean = float(np.mean(contrast)) if contrast else 0.0
+        rows.append((sid, round(share, 2), round(float(np.median(size))), round(cmean, 1)))
+        if share < 0.6:
+            problems.append(f"{sid}: subject mostly out of frame or under the caption ({share * 100:.0f}% of the time visible)")
+        elif np.median(size) < 10:
+            problems.append(f"{sid}: subject only {np.median(size):.0f} px across (invisible small object)")
+        elif cmean < 6:
+            problems.append(f"{sid}: subject does not separate from its surroundings (score {cmean:.1f})")
+    return _ok(not problems, f"per scene (id, visible share, size px, separation): {rows}" + ("; " + "; ".join(problems[:5]) if problems else ""))
+
+
+def style_metrics(c):
+    """Measured look per scene keyframe, the same numbers style_extract.py takes from the references."""
+    out = {}
+    for s in c.tl["scenes"]:
+        fr, m = c.scenes[s["id"]]
+        k = fr[int(len(fr) * 0.6)]
+        L = c.L(k)[96:]
+        edges = (np.abs(np.diff(L, axis=1))[:-1] > 10) | (np.abs(np.diff(L, axis=0))[:, :-1] > 10)
+        cell = 16
+        hh, ww = edges.shape[0] // cell, edges.shape[1] // cell
+        flat = float((edges[:hh * cell, :ww * cell].reshape(hh, cell, ww, cell).mean((1, 3)) < 0.04).mean())
+        cc = k[1:-1, 1:-1]
+        orth = [(k[:-2, 1:-1] != cc), (k[2:, 1:-1] != cc), (k[1:-1, :-2] != cc), (k[1:-1, 2:] != cc)]
+        diag = [(k[:-2, :-2] == cc), (k[:-2, 2:] == cc), (k[2:, :-2] == cc), (k[2:, 2:] == cc)]
+        checker = float((np.all(orth, 0) & np.all(diag, 0)).mean())
+        out[s["id"]] = {"edge_share": round(float(edges.mean()), 3), "flat_cell_share": round(flat, 3),
+                        "dither_checker_share": round(checker, 3), "colors": int(len(np.unique(k))),
+                        "mean_luma": round(float(c.L(k).mean()), 1), "depth_layers": m["depth_layers"]}
+    return out
+
+
+def g_detail(c):
+    bible = read_json(Path(__file__).resolve().parents[2] / "references" / "style_bible.json")
+    lo, hi = bible["detail"]["edge_share_floor"], bible["detail"]["flat_cell_share_ceiling"]
+    sm = style_metrics(c)
+    bad = [(sid, v["edge_share"], v["flat_cell_share"]) for sid, v in sm.items() if v["edge_share"] < lo or v["flat_cell_share"] > hi]
+    return _ok(not bad, f"edge share >= {lo} and flat cells <= {hi} in every keyframe" if not bad
+               else f"flat or empty scenes (id, edge share, flat cells): {bad}", metrics=sm)
+
+
+# ---------------- file ----------------
+def probe(mp4):
+    p = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height,r_frame_rate,nb_frames:format=duration",
+                        "-of", "json", str(mp4)], capture_output=True, text=True)
+    j = json.loads(p.stdout or "{}")
+    v = next((s for s in j.get("streams", []) if s.get("codec_type") == "video"), {})
+    a = [s for s in j.get("streams", []) if s.get("codec_type") == "audio"]
+    num, den = (v.get("r_frame_rate", "0/1").split("/") + ["1"])[:2]
+    return {"width": int(v.get("width", 0)), "height": int(v.get("height", 0)), "fps": float(num) / float(den or 1),
+            "duration": float(j.get("format", {}).get("duration", 0)), "audio": bool(a), "frames": int(v.get("nb_frames", 0) or 0)}
+
+
+def g_file(c, mp4, need_audio=True):
+    i = probe(mp4)
+    d = c.p["duration_s"]
+    out = c.p["frame"]["output"]
+    ok = [i["width"], i["height"]] == out and abs(i["fps"] - c.p["frame"]["fps"]) < 0.01 and d["min"] <= i["duration"] <= d["max"] + 0.05 \
+        and (i["audio"] or not need_audio)
+    return _ok(ok, f"{i['width']}x{i['height']} at {i['fps']:.0f} fps, {i['duration']:.2f} s, audio {'yes' if i['audio'] else 'no'} "
+               f"(need {out[0]}x{out[1]}, 24 fps, {d['min']} to {d['max']} s, audio)", **i)
+
+
+def g_storyboard(c):
+    """A visual change every 2 to 4 s: no scene, and no stretch between declared events, runs past 4 s unbroken."""
+    ev = np.array(visual_events(c) + [c.tl["duration"]])
+    gaps = np.diff(ev)
+    worst = float(gaps.max())
+    return _ok(worst <= 4.0, f"longest stretch between declared visual changes: {worst:.2f} s at {float(ev[int(gaps.argmax())]):.1f} s (limit 4.0)",
+               worst=round(worst, 2))
+
+
+def run_all(film, tl, paths, film_dir, mp4, audio_report=None, log=print):
+    c = Ctx(film, tl, paths, film_dir)
+    gates = {
+        "palette": g_palette(c), "integer_scale": g_integer_scale(c, mp4), "static_layers": g_static(c),
+        "dither_shimmer": g_shimmer(c), "motion_floor": g_motion_floor(c), "visual_events": g_events(c),
+        "storyboard_pace": g_storyboard(c), "pops": g_pops(c), "loop_seam": g_loop(c),
+        "text_layout": g_text_layout(c), "tabular_numerals": g_tabular(c), "caption_coverage": g_caption_coverage(c),
+        "number_sync": g_number_sync(c), "band_alpha": g_band_alpha(c), "luma": g_luma(c), "text_contrast": g_text_contrast(c),
+        "scene_load": g_scene_load(c), "subject_visibility": g_subject(c), "detail_density": g_detail(c),
+        "file": g_file(c, mp4, need_audio=audio_report is not None),
+    }
+    if audio_report is not None:
+        d = audio_report["detectors"]
+        gates["audio_loudness"] = _ok(audio_report["loudness_ok"], f"{audio_report['lufs']:.1f} LUFS (target {audio_report['target_lufs']}), "
+                                      f"true peak {audio_report['true_peak_db']:.1f} dB, 80 Hz high-pass on")
+        gates["audio_beep"] = _ok(d["tonal_beep_mix"]["ok"] and d["tonal_beep_bed"]["ok"], f"steady tones found: {d['tonal_beep_mix']['events'] + d['tonal_beep_bed']['events']}")
+        gates["audio_voice_doubling"] = _ok(d["voice_doubling"]["ok"], f"autocorrelation peak {d['voice_doubling'].get('peak')} at {d['voice_doubling'].get('lag_ms')} ms (5 to 300 ms searched)")
+        gates["audio_hum"] = _ok(d["hum_mix"]["ok"], f"hum lines: {d['hum_mix']['lines']}")
+        gates["audio_voice_schedule"] = _ok(d["voice_schedule"]["ok"] and not audio_report["voice_missing_files"],
+                                            f"{d['voice_schedule']['scheduled']} voice files, each scheduled once; missing files {audio_report['voice_missing_files']}")
+    return gates, c

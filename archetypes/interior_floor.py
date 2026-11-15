@@ -1,0 +1,261 @@
+"""Grand interior with a perspective floor, tall windows, light shafts and one subject on a round dais."""
+import math
+
+from psl import props, sims
+from psl.canvas import perspective_floor
+
+NAME = "interior_floor"
+DOC = ("Hall seen from the floor: checker tiles in one-point perspective, columns, three tall windows with light "
+       "shafts and dust. Settings: hall (stone museum) or moonbase (metal panels, Earth in the window). "
+       "Subjects: pendulum (nonlinear pendulum ODE; numbers come from the simulation), globe (turning), none.")
+PARAMS = {
+    "setting": ("hall", "hall or moonbase"),
+    "tod": ("dusk", "sky in the windows (hall): dusk, night, dawn, day"),
+    "subject": ("pendulum", "pendulum, globe or none"),
+    "length_m": (1.0, "pendulum: physical length in metres"),
+    "g": (9.81, "pendulum: gravity in m/s^2 (Moon 1.62, Mars 3.71)"),
+    "theta0_deg": (12.0, "pendulum: release angle in degrees"),
+    "damping": (0.0, "pendulum: damping per second"),
+    "time_scale": (1.0, "simulated seconds per film second; a tag shows it when it is not 1"),
+    "swing_px": (62, "pendulum: half-width of the drawn swing in px"),
+    "globe_spin": (0.6, "globe: radians per second (animatable)"),
+    "people": (1, "figures by the dais for scale, 0 to 2"),
+    "shafts": (0.26, "light shaft strength (animatable)"),
+    "lamp": (0.4, "warm glow on the subject (animatable)"),
+}
+CAMERAS = {
+    "wide_push": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": -8, "zoom": 1.0}, "to": {"x": 0, "y": 10, "zoom": 1.16}, "ease": "inout"}],
+    "floor_pan": [{"f0": 0, "f1": 1, "from": {"x": -30, "y": 22, "zoom": 1.08}, "to": {"x": 30, "y": 22, "zoom": 1.08}, "ease": "inout"}],
+    "subject_zoom": [{"f0": 0, "f1": 0.3, "from": {"x": 0, "y": 0, "zoom": 1.0}, "to": {"x": 0, "y": 0, "zoom": 1.0}},
+                     {"f0": 0.3, "f1": 1, "to": {"x": 0, "y": 62, "zoom": 1.7}, "ease": "inout"}],
+    "tilt_down": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": -40, "zoom": 1.05}, "to": {"x": 0, "y": 30, "zoom": 1.05}, "ease": "out"}],
+}
+ANCHORS = ["subject", "bob", "pivot", "dais", "window", "person"]
+VALUES = ["angle_deg", "period_s", "swings", "elapsed_s", "g"]
+FLOOR_Y = 236
+DAIS = (135, 372, 88, 30)
+
+
+def build(sc):
+    P, pal = sc.P, sc.pal
+    moon = P("setting") == "moonbase"
+    tod = "night" if moon else P("tod")
+    subject = P("subject")
+    wall, wall2, wall3 = ("slate2", "slate3", "slate1") if moon else ("mauve", "rose", "violet1")
+    wins = [(45, 76), (135, 64), (225, 76)]
+
+    def back(cv, t):
+        cv.vgrad(-48, -48, cv.w, FLOOR_Y + 48, [(0, "indigo" if not moon else "slate0"), (0.35, wall3), (1, wall)])
+        rng = sc.rng("wall")
+        if moon:
+            for x in range(-48, 320, 30):
+                cv.rect(x, 40, 1, FLOOR_Y - 40, "slate1")
+                for y in range(60, FLOOR_Y, 44):
+                    cv.rect(x + 1, y, 29, 1, "slate3")
+                    cv.px(x + 4, y + 4, "grey1")
+                    cv.px(x + 26, y + 4, "grey1")
+            cv.rect(-48, 196, cv.w, 3, "teal")
+            cv.rect(-48, 199, cv.w, 1, "sky")
+        else:
+            for y in range(52, FLOOR_Y, 12):
+                off = 14 if (y // 12) % 2 else 0
+                cv.rect(-48, y, cv.w, 1, wall3)
+                for x in range(-48 - off, 320, 28):
+                    cv.rect(x, y, 1, 12, wall3)
+                    if rng.random() < 0.16:
+                        cv.rect(x + 1, y + 1, 27, 11, wall2 if rng.random() < 0.35 else "violet1")
+        for wx, wy in wins:
+            w, h = 40, FLOOR_Y - wy - 46
+            if moon:
+                cv.rect(wx - w // 2 - 3, wy - 3, w + 6, h + 6, "grey1")
+                cv.rect(wx - w // 2, wy, w, h, "ink")
+                r2 = sc.rng(f"st{wx}")
+                for _ in range(18):
+                    cv.px(wx - w // 2 + int(r2.integers(1, w - 1)), wy + int(r2.integers(1, h - 1)), "cream1" if r2.random() < 0.6 else "blue1")
+                cv.rect(wx - w // 2, wy + h - 14, w, 14, "grey2")
+                cv.rect(wx - w // 2, wy + h - 14, w, 1, "cream0")
+                for k in range(5):
+                    cv.ellipse(wx - 14 + k * 8, wy + h - 7 + (k % 2) * 3, 3, 1, "grey0")
+            else:
+                cv.rect(wx - w // 2 - 3, wy - 3, w + 6, h + 6, "slate1")
+                cv.ellipse(wx, wy, w // 2 + 3, w // 2 + 3, "slate1")
+                cv.vgrad(wx - w // 2, wy - w // 2, w, h + w // 2, props.SKIES[tod][1:])
+                a = cv.get()
+                yy, xx = wy - w // 2 + cv.oy, wx - w // 2 + cv.ox
+                for j in range(w // 2):                       # round the top corners into an arch
+                    cut = int(w / 2 - math.sqrt(max(0, (w / 2) ** 2 - (w / 2 - j) ** 2)))
+                    a[yy + j, xx:xx + cut, :3] = pal.c("slate1")[:3]
+                    a[yy + j, xx + w - cut:xx + w, :3] = pal.c("slate1")[:3]
+                cv.set(a)
+                cv.rect(wx - 1, wy - w // 2, 2, h + w // 2, "slate1")
+                for y in range(wy + 8, wy + h, 26):
+                    cv.rect(wx - w // 2, y, w, 2, "slate1")
+            cv.rect(wx - w // 2 - 6, wy + h + 3, w + 12, 4, "grey1" if moon else "taupe")
+            cv.rect(wx - w // 2 - 6, wy + h + 3, w + 12, 1, "cream0")
+        cv.rect(-48, FLOOR_Y - 12, cv.w, 12, "slate1" if moon else "maroon")
+        cv.rect(-48, FLOOR_Y - 12, cv.w, 1, "grey1" if moon else "taupe")
+    sc.layer("back_wall", back, depth=0.6)
+    sc.kind("wall block", "window", "mullion", "sill", "skirting")
+    if moon:
+        def earth(cv, t):
+            props.sphere(cv, 135, 108, 15, spin=t * 0.25, seed=11, light=(-0.6, -0.3))
+        sc.layer("earth", earth, depth=0.6, static=False, twos=True)
+        sc.light((135, 108), 40, "sky", 0.16, depth=0.6)
+        sc.kind("earth", "star", "regolith")
+        sc.secondary("earth turning")
+    else:
+        for wx, wy in wins:
+            sc.light((wx, wy + 40), 58, "gold" if tod in ("dusk", "dawn") else "blue1", 0.3, depth=0.6)
+    sc.anchor("window", (135, 100), 0.6)
+
+    def floor(cv, t):
+        perspective_floor(cv, FLOOR_Y, 528, 135, 12,
+                          ("grey3", "slate3", "grey2", "blue0") if not moon else ("grey1", "slate2", "grey0", "slate3"),
+                          wall, angle=0.42, accent="red" if not moon else "teal", cam_h=64)
+        cx, cy, rx, ry = DAIS
+        cv.ellipse(cx, cy + 4, rx + 4, ry + 3, "slate1")
+        cv.ellipse(cx, cy, rx + 4, ry + 2, "ochre")
+        cv.ellipse(cx, cy - 1, rx, ry, "gold")
+        cv.ellipse(cx, cy - 1, rx - 4, ry - 2, "slate1")
+        cv.ellipse(cx, cy - 1, rx - 7, ry - 3, "cream0")
+        cv.ellipse(cx, cy - 1, rx - 30, ry - 11, None, outline="grey3")
+        cv.ellipse(cx, cy - 1, rx - 52, ry - 19, None, outline="grey3")
+        for k in range(36):
+            a = k * math.pi / 18
+            x0, y0 = cx + math.cos(a) * (rx - 9), cy - 1 + math.sin(a) * (ry - 4)
+            ln = 0.86 if k % 3 else 0.74
+            cv.line([(x0, y0), (cx + math.cos(a) * (rx - 9) * ln, cy - 1 + math.sin(a) * (ry - 4) * ln)],
+                    "maroon" if k % 9 == 0 else "taupe")
+    sc.layer("floor", floor, depth=1.0)
+    sc.info["perspective_floor"] = True
+    sc.kind("floor tile", "tile inlay", "dais ring", "tick mark")
+    sc.anchor("dais", (DAIS[0], DAIS[1]), 1.0)
+
+    def columns(cv, t):
+        for x in (2, 250):
+            cv.rect(x, -48, 18, FLOOR_Y + 60, "grey1" if not moon else "slate3")
+            for k in (3, 8, 13):
+                cv.rect(x + k, -48, 1, FLOOR_Y + 56, "slate3" if not moon else "slate1")
+            cv.rect(x + 15, -48, 3, FLOOR_Y + 60, "cream0" if x < 100 else "slate1")
+            cv.rect(x, -48, 2, FLOOR_Y + 60, "slate1" if x < 100 else "cream0")
+            cv.rect(x - 4, FLOOR_Y + 4, 26, 9, "grey0")
+            cv.rect(x - 4, FLOOR_Y + 4, 26, 1, "cream0")
+            cv.rect(x - 6, FLOOR_Y + 13, 30, 4, "slate1")
+    sc.layer("columns", columns, depth=0.85)
+    sc.kind("column", "plinth")
+
+    for i, (wx, wy) in enumerate(wins):
+        dx = (wx - 135) * 0.5 + 34
+        sc.shaft((wx, wy + 30), (wx + dx, 400), 30, 84, "gold" if not moon else "blue1", 1.0, depth=0.8, seed=i)
+        fn = sc.items[-1]["fn"]
+        sc.items[-1]["fn"] = (lambda frame, t, s, fn=fn: _scaled(fn, frame, t, s, P("shafts", t)))
+    sc.particles("dust", (10, 90, 260, 300), 46, vel=(2.5, 3.5), life=7.0,
+                 colors=("gold", "cream1") if not moon else ("blue1", "cream1"), sway=(4, 0.25), depth=0.9, twinkle=0.35)
+    sc.secondary("dust in light shafts", "shaft shimmer")
+
+    n_people = int(P("people"))
+    spots = [(44, 396, 46, 1, "look_up"), (228, 404, 50, -1, "point")][:n_people]
+
+    def people(cv, t):
+        for i, (x, y, h, face, mode) in enumerate(spots):
+            cv.ellipse(x, y, 9, 2, "slate1")
+            props.human(cv, x, y, h, t, mode=mode if subject != "none" else "idle", look=i + 1, facing=face, phase=i * 0.37)
+    if spots:
+        sc.layer("people", people, depth=1.0, static=False, twos=True)
+        sc.kind("person")
+        sc.secondary("figure idle")
+        sc.anchor("person", (spots[0][0], spots[0][1] - spots[0][2]), 1.0)
+        for i, (x, y, h, face, mode) in enumerate(spots):
+            sc.inside(f"person{i}", lambda t, x=x, y=y, h=h: (x - 10, y - h, x + 10, y), (-20, FLOOR_Y - 30, 290, 470))
+
+    pivot = (135, 8)
+    if subject == "pendulum":
+        ts = float(P("time_scale"))
+        sim = sims.pendulum(P("length_m"), P("g"), P("theta0_deg"), P("damping"), dur=sc.dur * ts + 2)
+        sc.info["sim"] = "pendulum ODE (RK4)"
+        if abs(ts - 1) > 1e-6:
+            sc.time_scale_note = f"SPEED X{ts:g}"
+        Lp = DAIS[1] - 26 - pivot[1]
+        gain = math.asin(min(0.95, P("swing_px") / Lp)) / math.radians(max(P("theta0_deg"), 0.1))
+
+        def bob(t):
+            a = sim.at(t * ts, "theta") * gain
+            return pivot[0] + Lp * math.sin(a), pivot[1] + Lp * math.cos(a)
+        sc.anchor("bob", bob)
+        sc.anchor("pivot", pivot)
+        sc.anchor("subject", bob)
+        sc.value("angle_deg", lambda t: math.degrees(sim.at(t * ts, "theta")))
+        sc.value("period_s", lambda t: sim.period)
+        sc.value("swings", lambda t: sim.at(t * ts, "swings"))
+        sc.value("elapsed_s", lambda t: t * ts)
+        sc.value("g", lambda t: P("g"))
+        k = 1
+        while k * sim.period / ts < sc.dur:
+            sc.event(k * sim.period / ts, "swing complete")
+            k += 1
+
+        def shadow(cv, t):
+            bx, by = bob(t)
+            cv.ellipse(bx + 5, DAIS[1] + 2, 11, 3, "slate2")
+        sc.layer("bob_shadow", shadow, depth=1.0, static=False)
+
+        def pend(cv, t):
+            bx, by = bob(t)
+            cv.line([pivot, (bx, by - 10)], "slate0", 1)
+            cv.line([(pivot[0] + 1, pivot[1]), (bx + 1, by - 10)], "cream0", 1)
+            cv.ellipse(bx, by, 11, 11, "ochre", outline="umber")
+            cv.ellipse(bx - 1, by - 1, 9, 9, "gold")
+            cv.ellipse(bx - 4, by - 5, 2, 2, "cream1")
+            cv.arc(bx, by, 9, 9, 20, 110, "brown")
+            cv.poly([(bx - 2, by + 11), (bx + 2, by + 11), (bx, by + 17)], "ochre")
+            cv.rect(bx - 2, by - 13, 5, 3, "umber")
+        sc.layer("pendulum", pend, depth=1.0, static=False)     # camera-rate: the mechanism itself reads smooth
+        sc.light("bob", 34, "gold", 1.0, gate=lambda t: P("lamp", t))
+        sc.kind("pendulum bob", "wire", "bob shadow")
+        sc.secondary("bob shadow travel")
+        sc.subject(lambda t: (bob(t)[0] - 12, bob(t)[1] - 12, bob(t)[0] + 12, bob(t)[1] + 17))
+        sc.inside("bob", lambda t: (bob(t)[0] - 11, bob(t)[1] - 11, bob(t)[0] + 11, bob(t)[1] + 17),
+                  (DAIS[0] - DAIS[2], 40, DAIS[0] + DAIS[2], DAIS[1] + 4))
+    elif subject == "globe":
+        gc = (135, 316)
+
+        def spin_at(t):
+            n = max(1, int(t * 12))
+            return sum(P("globe_spin", (i + 0.5) * t / n) for i in range(n)) * t / n if t > 0 else 0.0
+
+        def globe(cv, t):
+            cv.ellipse(gc[0] + 6, DAIS[1] + 2, 30, 6, "slate2")
+            cv.rect(gc[0] - 2, gc[1] + 30, 5, 22, "umber")
+            cv.poly([(gc[0] - 16, DAIS[1]), (gc[0] + 16, DAIS[1]), (gc[0] + 6, DAIS[1] - 8), (gc[0] - 6, DAIS[1] - 8)], "brown")
+            cv.arc(gc[0], gc[1], 37, 37, 300, 110, "ochre", 2)
+            props.sphere(cv, gc[0], gc[1], 32, spin=spin_at(t), seed=5, tilt=0.2)
+        sc.layer("globe", globe, depth=1.0, static=False, twos=True)
+        sc.light(gc, 60, "gold", 1.0, gate=lambda t: P("lamp", t))
+        sc.anchor("subject", gc)
+        sc.value("turns", lambda t: spin_at(t) / (2 * math.pi))
+        sc.kind("globe", "globe stand")
+        sc.secondary("globe turning")
+        sc.subject((gc[0] - 34, gc[1] - 34, gc[0] + 34, gc[1] + 34))
+        sc.inside("globe", lambda t: (gc[0] - 34, gc[1] - 34, gc[0] + 34, DAIS[1]), (30, 150, 240, DAIS[1] + 6))
+    else:
+        sc.anchor("subject", (DAIS[0], DAIS[1] - 20))
+        sc.light((DAIS[0], DAIS[1] - 30), 60, "gold", 1.0, gate=lambda t: P("lamp", t))
+        sc.subject((DAIS[0] - 60, DAIS[1] - 40, DAIS[0] + 60, DAIS[1] + 20))
+
+    def near(cv, t):
+        for x, flip in ((-46, False), (286, True)):
+            cv.rect(x, -48, 30, 580, "slate0")
+            cv.rect(x + (0 if flip else 27), -48, 3, 580, "slate2")
+            cv.rect(x - 4, 470, 38, 60, "ink")
+    sc.layer("near_columns", near, depth=1.3)
+    sc.kind("near column")
+    sc.vignette(0.12, "indigo")
+
+
+def _scaled(fn, frame, t, sc, k):
+    """Run an additive light fx at strength k (the fx itself was built at strength 1)."""
+    if k <= 0:
+        return
+    before = frame.copy()
+    fn(frame, t, sc)
+    frame[:] = before + (frame - before) * k

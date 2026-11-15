@@ -1,0 +1,45 @@
+{
+ "name": "Pixel Science Short",
+ "version": 1,
+ "frame": {"internal": [270, 480], "scale": 4, "output": [1080, 1920], "fps": 24, "sprite_fps": 12},
+ "duration_s": {"min": 50, "max": 60},
+ "script": {"words": [140, 160], "hook_by_s": 3, "open_loops_near_s": [10, 25, 40], "max_words_per_line": 16},
+ "storyboard": {"visual_change_every_s": [2, 4], "max_gap_without_event_s": 2.5},
+ "palette": {
+  "note": "first 32 colours are the measured style bible swatches, then 6 extension hues, then 2 caption inks",
+  "colors": {
+   "ink": "#11121a", "navy": "#0e1335", "deep": "#16202c", "soot": "#291c20",
+   "indigo": "#1b1d45", "slate0": "#242b38", "violet0": "#2a294f", "umber": "#462c21",
+   "violet1": "#402e58", "slate1": "#383545", "maroon": "#55393d", "slate2": "#424457",
+   "brown": "#6c451e", "mauve": "#5f485a", "slate3": "#5a586a", "rust": "#c24414",
+   "rose": "#8a4e61", "grey0": "#716a74", "salmon": "#bd615f", "ochre": "#9f6f39",
+   "blue0": "#6f7896", "taupe": "#93746f", "grey1": "#8e8790", "orange": "#e5834f",
+   "grey2": "#a39393", "tan": "#c3966f", "blue1": "#9ca4b9", "grey3": "#b4a9a8",
+   "gold": "#f3bd74", "grey4": "#cec6ca", "cream0": "#dbcdbd", "cream1": "#ede4dd",
+   "green0": "#1e3a34", "green1": "#3d6b4a", "green2": "#86a857",
+   "teal": "#2c6e7c", "sky": "#5a90c8", "red": "#a8302c",
+   "white": "#f6f5f8", "amber": "#edb159"
+  },
+  "caption_inks": ["white", "amber"]
+ },
+ "dither": {"matrix": "bayer4", "spread": 34, "anchor": "screen"},
+ "caption": {
+  "font": "caption16", "scale": 1, "top_y": 44, "line_pitch": 20, "max_lines": 2, "max_width": 246,
+  "band_alpha": 0.30, "band_alpha_max": 0.35, "band_pad_y": 7, "band_color": "ink",
+  "ink": "white", "highlight": "amber", "shadow": "ink"
+ },
+ "label": {"font": "label8", "ink": "cream1", "accent": "amber", "outline": "ink"},
+ "light": {"mean_luma_min": 70, "center40_luma_min": 85, "text_contrast_min": 4.5},
+ "motion": {"window_s": 1.0, "mad_floor": 0.35, "pop_ratio": 6.0, "loop_seam_min": 0.55},
+ "audio": {
+  "tts": {"engine": "openrouter", "url": "https://openrouter.ai/api/v1/audio/speech",
+          "model": "google/gemini-3.8-flash-tts", "voice": "Charon", "response_format": "pcm",
+          "sample_rate": 24000,
+          "instructions": "Curious, warm science narrator. Clear and brisk, about 165 words per minute, short natural pauses, no vocal fry."},
+  "fallback": {"engine": "kokoro"},
+  "lufs": -14.0, "true_peak_db": -1.0, "highpass_hz": 80, "duck_db": -9.0,
+  "moods": ["wonder", "night", "bright", "tense", "calm"]
+ },
+ "style_match": {"axes": ["palette", "dither", "lighting_glow", "depth_layers", "detail_density", "caption_layout", "annotation_style"],
+                 "pass_average": 4.0, "pass_min": 3, "max_iterations": 3}
+}

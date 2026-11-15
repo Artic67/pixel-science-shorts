@@ -1,0 +1,484 @@
+#!/usr/bin/env python3
+"""pixel-science-shorts command line. One call per pipeline step; a short summary on stdout, details in files.
+
+  psci.py new <slug> --topic "<one line>" [--mood wonder] [--length 55] [--into films]
+  psci.py catalog [--archetype NAME]        scene archetypes, params, cameras, anchors (for the art director)
+  psci.py check <film_dir>                  facts.json, film.json structure, script rules (nothing is rendered)
+  psci.py tts <film_dir> [--engine openrouter|kokoro|auto]
+  psci.py build <film_dir> [--draft]        check, voice, timeline, render changed scenes, audio, encode, gates, review pack
+  psci.py diff <film_dir>                   scene-level changes since the last build (run before a revise build)
+  psci.py scores <film_dir>                 validate and log review/style_scores.json and review/viewer.json
+  psci.py deliver <film_dir>                all gates and both reviews green: write out/film.mp4, sources.md, description.txt
+  psci.py status <film_dir>
+  psci.py tts-install                       install the free local voice (Kokoro, about 340 MB)
+
+--draft skips the voice (estimated timing, silent film) for a fast look at picture and pacing.
+Exit code 1 when a check or gate fails. Runs under the kit's .venv when it exists (scripts/bootstrap.py makes it).
+"""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+
+
+def _reexec_in_venv():
+    venv = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if venv.exists() and Path(sys.executable).resolve() != venv.resolve() and not os.environ.get("PSCI_NO_VENV"):
+        env = dict(os.environ, PYTHONUTF8="1", PSCI_NO_VENV="1")
+        sys.exit(subprocess.call([str(venv), str(Path(__file__).resolve())] + sys.argv[1:], env=env))
+    if os.name == "nt" and not sys.flags.utf8_mode:
+        sys.exit(subprocess.call([sys.executable, str(Path(__file__).resolve())] + sys.argv[1:], env=dict(os.environ, PYTHONUTF8="1")))
+
+
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(ROOT))
+
+
+def say(*a):
+    print(*a, flush=True)
+
+
+def load_film(d):
+    from psl import read_json
+    d = Path(d)
+    if not (d / "film.json").exists():
+        sys.exit(f"{d}/film.json not found")
+    film = read_json(d / "film.json")
+    sp = d / "script.json"
+    if sp.exists():                       # scenes may name voice lines by id; the words live in script.json
+        script = read_json(sp)
+        lines = {v["id"]: v for v in script.get("lines", [])}
+        for s in film.get("scenes", []):
+            missing = [v for v in s.get("voice", []) if isinstance(v, str) and v not in lines]
+            if missing:
+                sys.exit(f"scene {s.get('id')}: voice ids {missing} are not in script.json")
+            s["voice"] = [dict(lines[v]) if isinstance(v, str) else v for v in s.get("voice", [])]
+        for k in ("title", "beats", "description"):
+            if k in script and k not in film:
+                film[k] = script[k]
+        used = [v["id"] for s in film.get("scenes", []) for v in s.get("voice", [])]
+        unused = [i for i in lines if i not in used]
+        if unused and film.get("scenes"):
+            sys.exit(f"script lines {unused} are not placed in any scene of film.json")
+    return film, (read_json(d / "facts.json") if (d / "facts.json").exists() else None)
+
+
+# ---------------- new ----------------
+def cmd_new(a):
+    from psl import write_json
+    d = Path(a.into) / a.slug
+    if d.exists() and any(d.iterdir()):
+        sys.exit(f"{d} already exists")
+    d.mkdir(parents=True, exist_ok=True)
+    write_json(d / "brief.json", {"topic": a.topic, "mood": a.mood, "length_s": a.length, "slug": a.slug,
+                                  "created": time.strftime("%Y-%m-%d %H:%M:%S"), "started_epoch": time.time()})
+    for name in ("facts.json", "script.json", "film.json"):
+        shutil.copy(ROOT / "templates" / name, d / name)
+    (d / "run_notes.md").write_text(f"# Run notes: {a.slug}\n\nTopic: {a.topic}\n\n## Assumptions\n\n## Stage log\n\n", encoding="utf-8")
+    say(f"film folder: {d}\nnext: researcher writes facts.json (references/roles/researcher.md)")
+
+
+def cmd_catalog(a):
+    import archetypes
+    cat = archetypes.catalog()
+    if a.archetype:
+        say(json.dumps({a.archetype: cat[a.archetype]}, indent=1))
+        return
+    for name, c in cat.items():
+        say(f"{name}: {c['doc']}")
+        say(f"  cameras: {', '.join(c['cameras'])}")
+        say(f"  anchors: {', '.join(c['anchors'])}   values: {', '.join(c['values']) or '-'}")
+        say("  params: " + "; ".join(f"{k}={json.dumps(v['default'])}" for k, v in c["params"].items()))
+
+
+# ---------------- check ----------------
+def run_checks(film, facts, quiet=False):
+    import archetypes
+    from psl import checks, spec
+    problems = {}
+    problems["film.json"] = spec.validate(film, archetypes.load())
+    rows = []
+    if facts is None:
+        problems["facts.json"] = ["facts.json is missing: no film builds without sourced facts"]
+    else:
+        problems["facts.json"], rows = checks.check_facts(facts)
+    stats = {}
+    if not problems["film.json"]:
+        problems["script"], stats = checks.check_script(film, facts)
+    n = sum(len(v) for v in problems.values())
+    if not quiet or n:
+        for k, v in problems.items():
+            say(f"{k}: {'ok' if not v else str(len(v)) + ' problem(s)'}")
+            for e in v[:25]:
+                say(f"  - {e}")
+        if stats:
+            say(f"script: {stats['words']} spoken words in {stats['lines']} lines")
+    return n == 0, problems, rows, stats
+
+
+def cmd_check(a):
+    film, facts = load_film(a.film_dir)
+    ok, *_ = run_checks(film, facts)
+    sys.exit(0 if ok else 1)
+
+
+# ---------------- build ----------------
+def voice_lines(film):
+    return [v for s in film["scenes"] for v in s.get("voice", [])]
+
+
+def fit_length(film, reg, d, engine, log):
+    """Resolve the timeline and bring it into the length window: speed the voice up a little when the film runs
+    long, open the gaps between lines when it runs short. -> (resolved film, timeline, notes)."""
+    import copy
+    from psl import preset, spec
+    from psl.audio import tts
+    lim = preset()["duration_s"]
+    notes = []
+    work = copy.deepcopy(film)
+    res, tl = spec.resolve(work, reg)
+    if tl["duration"] > lim["max"] - 0.3 and reg:
+        voice_total = sum(v["dur"] for v in tl["voice"])
+        over = tl["duration"] - (lim["max"] - 1.0)
+        tempo = min(1.15, voice_total / max(1.0, voice_total - over))
+        base = next(iter(reg.values())).get("tempo", 1.0)
+        tempo = round(min(1.15, base * tempo), 3)
+        reg, _, _ = tts.synth_lines(voice_lines(film), Path(d) / "audio" / "voice", engine=engine, log=lambda *_: None, tempo=tempo)
+        res, tl = spec.resolve(work, reg)
+        notes.append(f"voice tempo x{tempo} to fit the length window ({tl['duration']:.1f} s)")
+    if tl["duration"] < lim["min"] + 0.3:
+        n = max(1, len(tl["voice"]))
+        add = min(0.6, (lim["min"] + 0.8 - tl["duration"]) / n)
+        for s in work["scenes"]:
+            for v in s.get("voice", []):
+                v["gap"] = float(v.get("gap", 0.14)) + add
+        res, tl = spec.resolve(work, reg)
+        notes.append(f"gaps between lines widened by {add:.2f} s to reach the length window ({tl['duration']:.1f} s)")
+    for nline in notes:
+        log("  " + nline)
+    return res, tl, reg, notes
+
+
+def cmd_build(a):
+    from psl import checks, gates as G, pack, read_json, render, write_json
+    from psl.audio import mix, tts
+    d = Path(a.film_dir)
+    t_start = time.time()
+    usage = {"steps": {}}
+
+    def step(name, t0):
+        usage["steps"][name] = round(time.time() - t0, 2)
+
+    film, facts = load_film(d)
+    t0 = time.time()
+    ok, problems, fact_rows, stats = run_checks(film, facts, quiet=True)
+    step("check", t0)
+    if not ok:
+        say("BUILD STOPPED: fix the problems above (nothing was rendered)")
+        sys.exit(1)
+    say(f"check: ok ({stats['words']} words, {len(fact_rows)} facts)")
+    build = d / "build"
+    build.mkdir(exist_ok=True)
+
+    t0 = time.time()
+    reg, engine = {}, "none"
+    if not a.draft:
+        try:
+            reg, made, engine = tts.synth_lines(voice_lines(film), d / "audio" / "voice", engine=a.engine, log=lambda *_: None)
+        except tts.TTSError as e:
+            say(f"BUILD STOPPED: narration failed: {e}")
+            sys.exit(1)
+        say(f"voice: {len(reg)} lines, {made} synthesized now, engine {engine}")
+    step("voice", t0)
+
+    res, tl, reg, fit_notes = fit_length(film, reg, d, a.engine, say)
+    write_json(build / "film.resolved.json", res)
+    write_json(build / "timeline.json", tl)
+    write_json(build / "cues.json", {"cues": tl["cues"], "captions": tl["captions"]})
+    say(f"timeline: {tl['duration']:.2f} s, {len(tl['scenes'])} scenes, {len(tl['captions'])} captions, {len(tl['cues'])} number cues")
+
+    t0 = time.time()
+    paths, rendered = render.render_film(res, build, log=lambda *_: None)
+    step("render", t0)
+    reused = [s["id"] for s in tl["scenes"] if s["id"] not in rendered]
+    say(f"render: re-rendered {rendered or 'nothing'}; reused from cache {reused or 'nothing'} ({usage['steps']['render']} s)")
+
+    audio_report = None
+    t0 = time.time()
+    if not a.draft:
+        audio_report = mix.build(res, tl, d, log=say)
+    step("audio", t0)
+
+    t0 = time.time()
+    mp4 = build / ("draft.mp4" if a.draft else "film.mp4")
+    render.encode(res, tl, paths, mp4, audio=(d / "audio" / "mix.wav") if audio_report else None, log=lambda *_: None)
+    step("encode", t0)
+
+    t0 = time.time()
+    gates, ctx = G.run_all(res, tl, paths, d, mp4, audio_report)
+    beats = checks.check_beats(film, tl)
+    gates["script_beats"] = {"ok": not beats, "detail": "hook inside 3 s, open loops near 10/25/40 s, surprise mid-film" if not beats else "; ".join(beats)}
+    gates["facts"] = {"ok": True, "detail": f"{len(fact_rows)} facts: every number has a unit, a type and a source; arithmetic re-run"}
+    gates["script"] = {"ok": True, "detail": f"{stats['words']} words, prose rules hold, every number is backed by a fact"}
+    gates["counter_facts"] = counter_facts(res, facts, ctx)
+    if a.draft:
+        for k in ("file", "script_beats", "number_sync"):
+            gates[k]["draft_only"] = True
+    step("gates", t0)
+
+    t0 = time.time()
+    index = pack.build(res, tl, paths, d, gates, ctx, audio_report, fact_rows, log=say)
+    step("pack", t0)
+
+    failed = [k for k, g in gates.items() if not g["ok"]]
+    usage["total_s"] = round(time.time() - t_start, 2)
+    usage["rendered"], usage["reused"] = rendered, reused
+    write_json(build / "gates.json", {"pack": index["pack"], "draft": bool(a.draft), "ok": not failed, "failed": failed, "gates": gates,
+                                      "rendered": rendered, "reused": reused, "fit_notes": fit_notes, "engine": engine})
+    hist = read_json(build / "usage.json") if (build / "usage.json").exists() else {"builds": []}
+    hist["builds"].append(usage)
+    write_json(build / "usage.json", hist)
+    write_json(build / "film.last.json", film)
+    say(f"gates: {len(gates) - len(failed)} of {len(gates)} pass" + (f"; FAILED: {', '.join(failed)}" if failed else ""))
+    for k in failed:
+        say(f"  - {k}: {gates[k]['detail'][:400]}")
+    say(f"output: {mp4}  ({usage['total_s']} s wall)   review pack: {d / 'review'}  pack {index['pack']}")
+    sys.exit(1 if failed else 0)
+
+
+def counter_facts(res, facts, ctx):
+    """A counter that names a fact must show that fact's value: the screen equals the simulation equals the source."""
+    import archetypes
+    from psl.palette import Palette
+    by = {f["id"]: f for f in (facts or {}).get("facts", [])}
+    bad, n = [], 0
+    for s in res["scenes"]:
+        notes = [x for x in s.get("annotations", []) if "value" in x and x.get("fact") not in (None, "live")]
+        if not notes:
+            continue
+        sc = archetypes.build_scene(s, Palette(), res.get("seed", 0))
+        for x in notes:
+            f = by.get(x["fact"])
+            if f is None or "value" not in f:
+                bad.append(f"{s['id']}: counter names unknown fact {x['fact']}")
+                continue
+            got = sc.values[x["value"]]((x["t"][0] + x["t"][1]) / 2)
+            n += 1
+            if abs(got - f["value"]) > 0.02 * max(1e-9, abs(f["value"])) + 0.005:
+                bad.append(f"{s['id']}: counter {x['value']} shows {got:.4g}, fact {x['fact']} says {f['value']:.4g}")
+    return {"ok": not bad, "detail": f"{n} counters equal their facts within 2%" if not bad else "; ".join(bad)}
+
+
+# ---------------- diff ----------------
+def cmd_diff(a):
+    from psl import read_json
+    from psl.spec import scene_render_spec
+    d = Path(a.film_dir)
+    new, _ = load_film(d)
+    last = d / "build" / "film.last.json"
+    if not last.exists():
+        sys.exit("no previous build to compare with")
+    old = read_json(last)
+    o = {s["id"]: s for s in old["scenes"]}
+    n = {s["id"]: s for s in new["scenes"]}
+    lines, pixels = [], []
+    if old.get("caption") != new.get("caption"):
+        lines.append(f"film.caption: {json.dumps(old.get('caption'))} -> {json.dumps(new.get('caption'))}  (caption overlay only, no scene re-renders)")
+    for k in ("grade", "seed"):
+        if old.get(k) != new.get(k):
+            lines.append(f"film.{k}: {json.dumps(old.get(k))} -> {json.dumps(new.get(k))}  (every scene re-renders)")
+            pixels = list(n)
+    if old.get("audio") != new.get("audio"):
+        lines.append(f"film.audio: {json.dumps(old.get('audio'))} -> {json.dumps(new.get('audio'))}  (audio mix only)")
+    for sid in o.keys() - n.keys():
+        lines.append(f"scene {sid}: removed")
+    for sid, s in n.items():
+        if sid not in o:
+            lines.append(f"scene {sid}: new")
+            pixels.append(sid)
+            continue
+        p = o[sid]
+        a_, b_ = scene_render_spec(dict(p, dur=0)), scene_render_spec(dict(s, dur=0))
+        for key in sorted(set(a_) | set(b_)):
+            if a_.get(key) != b_.get(key):
+                lines.append(f"scene {sid}.{key}:\n    - {json.dumps(a_.get(key))}\n    + {json.dumps(b_.get(key))}")
+                if sid not in pixels:
+                    pixels.append(sid)
+        for key, what in (("voice", "voice and captions: new narration for changed lines, overlay recomposited"),
+                          ("sfx", "audio mix only"), ("transition", "assembly only")):
+            if p.get(key) != s.get(key):
+                lines.append(f"scene {sid}.{key} changed  ({what})")
+    say("\n".join(lines) if lines else "no changes since the last build")
+    say(f"scenes whose pixels change: {pixels or 'none'}  (the build prints what was really re-rendered)")
+
+
+# ---------------- reviews and delivery ----------------
+def review_state(d):
+    """-> (ok, lines). Reads review/style_scores.json and review/viewer.json against the current pack."""
+    from psl import preset, read_json
+    d = Path(d)
+    sm = preset()["style_match"]
+    lines, ok = [], True
+    pack = read_json(d / "review" / "pack.json") if (d / "review" / "pack.json").exists() else None
+    if pack is None:
+        return False, ["no review pack: run build first"]
+    sp = d / "review" / "style_scores.json"
+    if not sp.exists():
+        return False, ["review/style_scores.json is missing (independent reviewer, references/roles/reviewer.md)"]
+    sc = read_json(sp)
+    if sc.get("pack") != pack["pack"]:
+        ok = False
+        lines.append(f"style scores are for pack {sc.get('pack')}, the current pack is {pack['pack']}: review again")
+    scenes = [k["scene"] for k in pack["keyframes"]]
+    avgs = []
+    for sid in scenes:
+        row = sc.get("scenes", {}).get(sid)
+        if not row or any(ax not in row for ax in sm["axes"]):
+            ok = False
+            lines.append(f"scene {sid}: scores missing")
+            continue
+        vals = [float(row[ax]) for ax in sm["axes"]]
+        avg, lo = sum(vals) / len(vals), min(vals)
+        avgs.append(avg)
+        passed = avg >= sm["pass_average"] and lo >= sm["pass_min"]
+        ok &= passed
+        lines.append(f"scene {sid}: average {avg:.2f}, lowest {lo:.0f}  {'pass' if passed else 'FAIL'}"
+                     + ("" if passed else f"  ({row.get('notes', '')[:160]})"))
+    if avgs:
+        lines.append(f"film style average {sum(avgs) / len(avgs):.2f} (need {sm['pass_average']} per scene, none under {sm['pass_min']})")
+    vp = d / "review" / "viewer.json"
+    if not vp.exists():
+        return False, lines + ["review/viewer.json is missing (independent viewer pass)"]
+    v = read_json(vp)
+    if v.get("pack") != pack["pack"]:
+        ok = False
+        lines.append("viewer report is for an older pack: review again")
+    if v.get("verdict") != "pass":
+        ok = False
+        lines.append(f"viewer verdict: {v.get('verdict')}; defects: {v.get('defects')}")
+    if v.get("claim_match") is not True:
+        ok = False
+        lines.append("viewer.claim_match is not true: the orchestrator compares understood_claim with facts.claim and sets it")
+    else:
+        lines.append("independent viewer: pass, the claim was understood on mute")
+    return ok, lines
+
+
+def cmd_scores(a):
+    from psl import read_json, write_json
+    d = Path(a.film_dir)
+    ok, lines = review_state(d)
+    for ln in lines:
+        say(ln)
+    sp = d / "review" / "style_scores.json"
+    if sp.exists():
+        log_p = d / "review" / "style_log.json"
+        log = read_json(log_p) if log_p.exists() else {"iterations": []}
+        cur = read_json(sp)
+        if not log["iterations"] or log["iterations"][-1] != cur:
+            log["iterations"].append(cur)
+            write_json(log_p, log)
+        say(f"style iterations logged: {len(log['iterations'])}")
+    sys.exit(0 if ok else 1)
+
+
+def cmd_deliver(a):
+    from psl import read_json
+    d = Path(a.film_dir)
+    gp = d / "build" / "gates.json"
+    if not gp.exists():
+        sys.exit("no build yet")
+    g = read_json(gp)
+    if g.get("draft"):
+        sys.exit("the last build was a draft; run a full build")
+    if not g["ok"]:
+        sys.exit(f"gates failed: {g['failed']}")
+    ok, lines = review_state(d)
+    for ln in lines:
+        say(ln)
+    if not ok:
+        sys.exit("DELIVERY STOPPED: reviews are not green")
+    film, facts = load_film(d)
+    out = d / "out"
+    out.mkdir(exist_ok=True)
+    shutil.copy(d / "build" / "film.mp4", out / "film.mp4")
+    src = [f"# Sources: {film['title']}", "", f"Claim: {facts.get('claim', '')}", ""]
+    for f in facts["facts"]:
+        val = f"{f['value']} {f.get('unit', '')}".strip() if "value" in f else ""
+        where = f.get("source") or ("computed from " + ", ".join(f.get("from", [])) if f.get("from") else f.get("note", ""))
+        src.append(f"- **{f['id']}** {f['statement']}" + (f" ({val}, {f['type']})" if val else f" ({f['type']})") + f"\n  {where}")
+    (out / "sources.md").write_text("\n".join(src) + "\n", encoding="utf-8")
+    urls = sorted({f["source"] for f in facts["facts"] if f.get("source")})
+    desc = [film["title"], "", film.get("description", facts.get("claim", "")), "", "Sources:"] + urls + \
+           ["", "Pixel art, animation and music generated by code. Every number is checked against its source."]
+    (out / "description.txt").write_text("\n".join(desc) + "\n", encoding="utf-8")
+    say(f"delivered: {out / 'film.mp4'}, sources.md, description.txt  (pack {g['pack']})")
+
+
+def cmd_status(a):
+    from psl import read_json
+    d = Path(a.film_dir)
+    for name in ("brief.json", "facts.json", "film.json", "build/timeline.json", "build/gates.json", "review/pack.json",
+                 "review/style_scores.json", "review/viewer.json", "out/film.mp4"):
+        say(f"{'x' if (d / name).exists() else ' '} {name}")
+    gp = d / "build" / "gates.json"
+    if gp.exists():
+        g = read_json(gp)
+        say(f"last build: {'draft, ' if g.get('draft') else ''}{'all gates pass' if g['ok'] else 'FAILED ' + str(g['failed'])}; "
+            f"re-rendered {g['rendered']}; pack {g['pack']}")
+
+
+def cmd_tts(a):
+    from psl.audio import tts
+    film, _ = load_film(a.film_dir)
+    reg, made, engine = tts.synth_lines(voice_lines(film), Path(a.film_dir) / "audio" / "voice", engine=a.engine, log=say)
+    say(f"voice: {len(reg)} lines, {made} synthesized, engine {engine}, total {sum(v['dur'] for v in reg.values()):.1f} s")
+
+
+def cmd_tts_install(a):
+    from psl.audio import tts
+    tts.install_kokoro(say)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("new")
+    p.add_argument("slug")
+    p.add_argument("--topic", required=True)
+    p.add_argument("--mood", default="wonder")
+    p.add_argument("--length", type=float, default=55)
+    p.add_argument("--into", default="films")
+    p.set_defaults(fn=cmd_new)
+    p = sub.add_parser("catalog")
+    p.add_argument("--archetype")
+    p.set_defaults(fn=cmd_catalog)
+    for name, fn in (("check", cmd_check), ("diff", cmd_diff), ("scores", cmd_scores), ("deliver", cmd_deliver), ("status", cmd_status)):
+        p = sub.add_parser(name)
+        p.add_argument("film_dir")
+        p.set_defaults(fn=fn)
+    p = sub.add_parser("tts")
+    p.add_argument("film_dir")
+    p.add_argument("--engine", default="auto")
+    p.set_defaults(fn=cmd_tts)
+    p = sub.add_parser("build")
+    p.add_argument("film_dir")
+    p.add_argument("--draft", action="store_true")
+    p.add_argument("--engine", default="auto")
+    p.set_defaults(fn=cmd_build)
+    p = sub.add_parser("tts-install")
+    p.set_defaults(fn=cmd_tts_install)
+    a = ap.parse_args()
+    a.fn(a)
+
+
+if __name__ == "__main__":
+    _reexec_in_venv()
+    main()
