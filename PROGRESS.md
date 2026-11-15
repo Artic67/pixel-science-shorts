@@ -4,7 +4,7 @@
 |---|---|---|---|
 | 0 audit, style bible | done | `docs/audit.md`, `references/style_bible.json`, `style_bible.md` (65 lines) | none |
 | 1 schema, orchestrator, roles, cache | done | `scripts/psl/spec.py`, `scripts/psci.py`, `references/roles/`, `SKILL.md` (145 lines), cache tests pass | none |
-| 2 engine, captions, motion, 3 archetypes | look work in progress | 5 new look gates with tests (dither, caption zone, labels, scale, light plan); craft ramps; workshop rebuilt; 33 of 34 gates pass on the review cut, 81 tests pass | one calibrated reviewer round (look), then motion review |
+| 2 engine, captions, motion, 3 archetypes | bars NOT met, stopped for decision | 7 new gates, 36 gates total, 35 pass on the review cut (the 36th is its length), 81 tests; look round 6: 4.14, 3.57, 4.00; motion round M2: 3.33, 4.00, 3.17 | user decides (see docs/review_log.md) |
 | 3 audio chain, detectors | done | 14 audio tests pass; debug film -14.2 LUFS, detectors green | none |
 | 4 gates, reviewer loop | partial | 29 gates run; `psci.py scores` and `deliver` written | exercise the loop with a real reviewer |
 | 5 remaining archetypes | done | 8 archetypes, 26 archetype tests pass | reviewer scores (with phase 2) |
@@ -13,8 +13,8 @@
 
 ## Open issues
 
-- Style bar not met after 3 reviewer rounds (round 3: 3.71, 3.14, 3.29, 3.43). Repeated notes: dither stipple
-  over the whole frame from glow and vignette, captions landing on subjects, workshop scene too flat.
+- Look and motion bars not met after the allowed calibrated rounds; reviewer scores move by up to 0.7 between
+  rounds on near-identical frames. Open defects are listed in docs/review_log.md.
 
 - Subagents hit the account usage limit twice (5-hour, then weekly, reset Nov 19). Reviewer and writer
   runs depend on it.

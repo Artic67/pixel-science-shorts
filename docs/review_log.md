@@ -8,6 +8,10 @@ Reviewer rounds, newest last. Bar: every scene averages 4.0 or more, no score un
 | 2 | 2026-11-15 | look, full pack | 4153bf848b8f | same | 3.86, 3.00, 3.14, 3.43 | 2 | fail | 59,802 |
 | 3 | 2026-11-15 | look, full pack | 9e3ea8173282 | same | 3.71, 3.14, 3.29, 3.43 | 2 | fail | 60,232 |
 | 4 | 2026-11-16 | look, calibrated, 3 composites | 6855e2881f95 | harbor, workshop, hall | 4.29, 3.71, 4.00 | 3 | fail (workshop average) | 43,996 |
+| 5 | 2026-11-16 | look, calibrated | 4db2ef4a0be3 | same | 4.00, 4.29, 3.43 | 3 | fail (hall average) | 43,968 |
+| 6 | 2026-11-16 | look, calibrated (last allowed) | f6d048f142e8 | same | 4.14, 3.57, 4.00 | 3 | fail (workshop average) | 44,079 |
+| M1 | 2026-11-16 | motion, calibrated, 12-frame strips | 4db2ef4a0be3 | same | 3.50, 3.17, 3.00 | 2 | fail | 42,208 |
+| M2 | 2026-11-16 | motion, calibrated | f6d048f142e8 | same | 3.33, 4.00, 3.17 | 3 | fail (harbor, hall) | 41,827 |
 
 ## Recurring complaints, rounds 1 to 3
 
@@ -31,3 +35,26 @@ Reviewer rounds, newest last. Bar: every scene averages 4.0 or more, no score un
 
 Also found by the new gates while fixing: foreground layers were off screen in two scenes; `craft.py` and
 `render.py` were missing from the cache hash.
+
+## State after rounds 4 to 6 and M1 to M2
+
+Look: every scene has reached 4.0 or more in some round (harbor 4.29, 4.00, 4.14; workshop 3.71, 4.29, 3.57;
+hall 4.00, 3.43, 4.00), never all three in one round. No score under 3 in any calibrated round. The same
+workshop frame family moved by 0.7 between rounds, so one reviewer's reading is noisy at this level.
+Tokens: about 44k per round against a 30k target; the floor is the subagent's own overhead plus four images.
+
+Open look defects (round 6): large stippled halo discs around lamp, dial, bob, lighthouse and pier lamp;
+lamp cone lands on the wall, not on the clock; hall label placed low in the corner.
+
+Motion round M1 defect table
+
+| Defect | Root cause | Fix applied | Gate |
+|---|---|---|---|
+| Caption pops in | captions switched on in one frame | 6-frame arrival: drop, 1 px overshoot, settle, band fades up | none yet (strip samples every 0.25 s and cannot see it) |
+| Picture crawls during camera moves | fractional zoom and offsets resampled every frame | camera snapped to whole pixels, zoom steps 2 px of width | `dither_shimmer` covers still cameras only |
+| Workshop back half flat | nothing but the bob after the push-in | tick flash, wheel jumps a tooth with settle, looser zoom | `visual_events` |
+| Hall nearly still | dust too sparse, shafts constant | denser dust, larger motes, shaft shimmer | `motion_floor` |
+
+Open motion defects (round M2): lighthouse lamp swaps between a soft orb and a bare tower instead of pulsing
+smoothly; caption change leaves an empty frame during the workshop push-in; hall goes flat in its last second;
+transition remnants at the hall's first frames; time label not tied to the bob's turning point.
