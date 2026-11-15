@@ -36,7 +36,7 @@ def engine_hash(archetype=None):
     global _ENGINE_HASH
     if _ENGINE_HASH is None:
         h = hashlib.sha1()
-        for name in ("palette.py", "ease.py", "font.py", "canvas.py", "scene.py", "props.py", "sims.py"):
+        for name in ("palette.py", "ease.py", "font.py", "canvas.py", "scene.py", "props.py", "sims.py", "craft.py", "render.py"):
             h.update((ROOT / "scripts" / "psl" / name).read_bytes().replace(b"\r\n", b"\n"))
         h.update((ROOT / "formats" / "preset.json").read_bytes().replace(b"\r\n", b"\n"))
         for f in sorted((ROOT / "assets" / "fonts").glob("*.json")):
@@ -100,7 +100,24 @@ def render_scene(scene, film, fps=24):
     # a frame rendered out of order must equal the one rendered in order
     probe = min(n - 1, 5)
     again = pal.quantize(grade(sc.render(probe), g))
+    # share of the frame covered by foreground layers (depth above 1), sampled at three moments
+    fg = []
+    for f in (0, n // 2, n - 1):
+        sc.cam = sc.camera_at(f / fps)
+        cover = np.zeros((sc.H, sc.W), bool)
+        for it in sc.items:
+            if it["kind"] == "layer" and it["depth"] > 1.0:
+                if it["static"]:
+                    arr = it["arr"]
+                else:
+                    cv = sc.canvas()
+                    it["draw"](cv, f / fps)
+                    arr = np.array(cv.im)
+                iy, ix = sc._maps(it["depth"], it["drift"], f / fps)
+                cover |= arr[iy][:, ix][..., 3] > 0
+        fg.append(float(cover.mean()))
     meta = sc.describe()
+    meta["foreground_share"] = round(sum(fg) / len(fg), 4)       # mean over start, middle and end
     meta.update({"tail": tail, "subject": subject, "parts": parts, "cams": cams, "asserts": asserts, "static_diff_px": static_diff,
                  "determinism_diff_px": int((again != frames[probe]).sum()),
                  "text_log": {str(f): [[i, list(map(int, b)), t] for i, b, t in v] for f, v in sc.text_log.items() if v and f < n},

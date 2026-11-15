@@ -96,6 +96,18 @@ def build(sc):
             cv.rect(px_ - 7, 92, 14, 5, "grey1" if moon else "tan")
             cv.rect(px_ - 3, 150, 6, 9, "slate1")
             cv.rect(px_ - 2, 152, 4, 5, "sky" if moon else "gold")
+        for x_ in range(-44, 316, 26):                          # wainscot panels under the sills
+            if abs(x_ + 11 - 90) > 16 and abs(x_ + 11 - 180) > 16:
+                cv.rect(x_, FLOOR_Y - 52, 22, 36, "violet1" if not moon else "slate1")
+                cv.rect(x_ + 1, FLOOR_Y - 51, 20, 1, "taupe" if not moon else "grey1")
+                cv.rect(x_ + 1, FLOOR_Y - 51, 1, 34, "taupe" if not moon else "grey1")
+                cv.rect(x_ + 3, FLOOR_Y - 48, 16, 28, "mauve" if not moon else "slate2")
+        cv.rect(-48, FLOOR_Y - 56, cv.w, 2, "tan" if not moon else "grey1")
+        for px_ in (90, 180):                                   # pilaster bases
+            cv.rect(px_ - 8, FLOOR_Y - 22, 16, 10, "grey1")
+            cv.rect(px_ - 8, FLOOR_Y - 22, 16, 1, "cream0")
+        for bx_ in (26, 116, 206):
+            cv.rect(bx_ + 2, FLOOR_Y - 13, 38, 2, "violet0" if not moon else "slate0")    # bench shadow on the wall
         for bx_ in (26, 116, 206):                              # benches along the wall
             cv.rect(bx_, FLOOR_Y - 24, 38, 4, "grey0" if moon else "ochre")
             cv.rect(bx_, FLOOR_Y - 24, 38, 1, "grey3" if moon else "tan")
@@ -138,8 +150,15 @@ def build(sc):
         cv.ellipse(cx, cy - 1, rx, ry, "gold")
         cv.ellipse(cx, cy - 1, rx - 4, ry - 2, "slate1")
         cv.ellipse(cx, cy - 1, rx - 7, ry - 3, "cream0")
-        cv.ellipse(cx, cy - 1, rx - 30, ry - 11, None, outline="grey3")
-        cv.ellipse(cx, cy - 1, rx - 52, ry - 19, None, outline="grey3")
+        cv.ellipse(cx, cy - 1, rx - 16, ry - 6, "grey4")                    # inlaid rings
+        cv.ellipse(cx, cy - 1, rx - 20, ry - 8, "cream0")
+        for k in range(16):                                               # sixteen inlaid wedges, alternating stone
+            a0, a1 = k * math.pi / 8, (k + 0.5) * math.pi / 8
+            cv.poly([(cx, cy - 1), (cx + math.cos(a0) * (rx - 22), cy - 1 + math.sin(a0) * (ry - 9)),
+                     (cx + math.cos(a1) * (rx - 22), cy - 1 + math.sin(a1) * (ry - 9))], "grey3" if k % 2 else "tan")
+        cv.ellipse(cx, cy - 1, rx - 52, ry - 19, "cream1", outline="ochre")
+        cv.ellipse(cx, cy - 1, rx - 62, ry - 23, "gold", outline="ochre")
+        cv.ellipse(cx, cy - 1, rx - 30, ry - 11, None, outline="taupe")
         for k in range(36):
             a = k * math.pi / 18
             x0, y0 = cx + math.cos(a) * (rx - 9), cy - 1 + math.sin(a) * (ry - 4)
@@ -152,7 +171,7 @@ def build(sc):
     sc.anchor("dais", (DAIS[0], DAIS[1]), 1.0)
 
     def columns(cv, t):
-        for x in (2, 250):
+        for x in (38, 214):
             cv.rect(x, -48, 18, FLOOR_Y + 60, "grey1" if not moon else "slate3")
             for k in (3, 8, 13):
                 cv.rect(x + k, -48, 1, FLOOR_Y + 56, "slate3" if not moon else "slate1")
@@ -266,10 +285,12 @@ def build(sc):
         sc.subject((DAIS[0] - 60, DAIS[1] - 40, DAIS[0] + 60, DAIS[1] + 20))
 
     def near(cv, t):
-        for x, flip in ((-46, False), (286, True)):
-            cv.rect(x, -48, 30, 580, "slate0")
-            cv.rect(x + (0 if flip else 27), -48, 3, 580, "slate2")
-            cv.rect(x - 4, 470, 38, 60, "ink")
+        for x, flip in ((-20, False), (248, True)):
+            cv.rect(x, -48, 42, 580, "navy")
+            cv.rect(x + (0 if flip else 39), -48, 3, 580, "slate2")
+            cv.rect(x + (3 if flip else 36), -48, 1, 580, "ochre")
+            cv.rect(x - 4, 452, 50, 80, "ink")
+            cv.rect(x - 4, 452, 50, 2, "slate2")
     sc.layer("near_columns", near, depth=1.3)
     sc.calm_y = 92
     sc.lights(key="dusk light through three tall windows in the back wall" if not moon else "Earthlight through the ports in the back wall",

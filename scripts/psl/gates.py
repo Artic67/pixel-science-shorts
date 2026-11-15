@@ -506,6 +506,37 @@ def g_scale(c):
                else "; ".join(problems[:5]), count=len(problems))
 
 
+def g_depth_planes(c, need=0.025):
+    """A foreground silhouette frames every scene: its mean share of the frame over start, middle and end
+    (space and the microscope are exempt: star layers and the eyepiece ring are their depth)."""
+    rows = [(sid, m.get("foreground_share", 0.0)) for sid, (_, m) in c.scenes.items()]
+    bad = [r for r in rows if r[1] < need and c.scenes[r[0]][1]["archetype"] not in ("space_orbit", "microscope_cell")]
+    return _ok(not bad, f"foreground share per scene: {rows} (need {need})" + (f"; no foreground: {bad}" if bad else ""))
+
+
+def g_focal_light(c):
+    """The subject carries the light: its box is at least as bright as the rest of the picture below the caption zone."""
+    rows, bad = [], []
+    for sid, (fr, m) in c.scenes.items():
+        if not m["subject"]:
+            continue
+        ratios = []
+        for f in range(0, len(fr), 12):
+            x0, y0, x1, y1 = (int(v) for v in m["subject"][f])
+            x0, y0, x1, y1 = max(0, x0), max(LG.CAPTION_ZONE_Y, y0), min(fr.shape[2], x1), min(fr.shape[1], y1)
+            if x1 - x0 < 4 or y1 - y0 < 4:
+                continue
+            L = c.L(fr[f])
+            box = L[y0:y1, x0:x1]
+            rest = (L[LG.CAPTION_ZONE_Y:].sum() - box.sum()) / max(1, L[LG.CAPTION_ZONE_Y:].size - box.size)
+            ratios.append(float(box.mean()) / max(1.0, float(rest)))
+        r = float(np.median(ratios)) if ratios else 1.0
+        rows.append((sid, round(r, 2)))
+        if r < 1.0:
+            bad.append(rows[-1])
+    return _ok(not bad, f"subject brightness over the rest of the frame, per scene: {rows} (need 1.0)" + (f"; subject darker than its scene: {bad}" if bad else ""))
+
+
 def g_light_plan(c):
     """Every scene states its light: a key direction, a rim or backlight, and one practical light or more."""
     bad = []
@@ -557,7 +588,7 @@ def run_all(film, tl, paths, film_dir, mp4, audio_report=None, log=print):
         "number_sync": g_number_sync(c), "band_alpha": g_band_alpha(c), "luma": g_luma(c), "text_contrast": g_text_contrast(c),
         "scene_load": g_scene_load(c), "subject_visibility": g_subject(c), "detail_density": g_detail(c),
         "dither_placement": g_dither(c), "caption_safe": g_caption_safe(c), "label_layout": g_label_layout(c),
-        "scale_honesty": g_scale(c), "light_plan": g_light_plan(c),
+        "scale_honesty": g_scale(c), "light_plan": g_light_plan(c), "depth_planes": g_depth_planes(c), "focal_light": g_focal_light(c),
         "file": g_file(c, mp4, need_audio=audio_report is not None),
     }
     if audio_report is not None:

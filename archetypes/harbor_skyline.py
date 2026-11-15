@@ -134,7 +134,8 @@ def build(sc):
                         edge="orange" if tod in ("dusk", "dawn") else "cream0", rng=rng)
         if subject == "clock":
             cv.rect(clock_x - 14, HORIZON - 4 - clock_h, 28, clock_h, "taupe")
-            cv.rect(clock_x + 11, HORIZON - 4 - clock_h, 3, clock_h, "tan")
+            cv.rect(clock_x + 9, HORIZON - 4 - clock_h, 3, clock_h, "tan")
+            cv.rect(clock_x + 12, HORIZON - 4 - clock_h, 2, clock_h, "gold")           # rim light on the Sun side
             cv.rect(clock_x - 14, HORIZON - 4 - clock_h, 2, clock_h, "mauve")
             cv.rect(clock_x - 16, HORIZON - 4 - clock_h + 30, 32, 2, "tan")
             for yy in range(HORIZON - clock_h + 40, HORIZON - 12, 6):
@@ -173,6 +174,7 @@ def build(sc):
             cv.line([(clock_x, cy), (clock_x + math.sin(m) * 9, cy - math.cos(m) * 9)], "red", 1)
             cv.px(clock_x, cy, "ink")
         sc.layer("clock_face", clock, depth=0.7, static=False, twos=True)
+        sc.light("clock", 30, "gold", 0.5, depth=0.7)                                  # the lit dial glows
         sc.kind("clock face", "clock hand")
         sc.secondary("clock hands")
         sc.info["sim"] = "clock rate integral"
@@ -195,7 +197,7 @@ def build(sc):
                glint="gold" if tod in ("dusk", "dawn") else "cream1", glints=120)
 
     nb = int(P("boats"))
-    spots = [(170, 322, "sail"), (64, 338, "tug"), (226, 376, "sail"), (124, 410, "tug")][:nb]
+    spots = [(170, 322, "sail"), (64, 338, "tug"), (216, 366, "sail"), (128, 388, "tug")][:nb]
 
     def boats(cv, t):
         for i, (x, y, kind) in enumerate(spots):
@@ -204,7 +206,7 @@ def build(sc):
             props.boat(cv, bx, by, 16 if kind == "sail" else 14, kind=kind)
             for k in range(1, 5):
                 cv.rect(bx - 6 + round(2 * math.sin(t * 3 + k)), by + 1 + k * 2, 12 - k * 2, 1, "indigo")
-        bx, by = 250, 430 + round(math.sin(t * 1.9))
+        bx, by = 150, 420 + round(math.sin(t * 1.9))
         cv.rect(bx - 2, by - 5, 5, 5, "red")
         cv.rect(bx - 1, by - 8, 3, 3, "cream0")
         cv.px(bx, by - 9, "gold")
@@ -222,18 +224,19 @@ def build(sc):
     sc.secondary("birds")
 
     def fore(cv, t):
-        props.rock(cv, -50, 500, 92, 46, "slate0", "slate2", "ink")
-        props.rock(cv, 236, 500, 96, 34, "slate0", "slate2", "ink")
-        cv.rect(-48, 452, 96, 5, "brown")                       # a pier deck with posts, lower left
-        cv.rect(-48, 452, 96, 1, "tan")
-        for x in range(-40, 48, 14):
-            cv.rect(x, 457, 3, 40, "soot")
-            cv.rect(x, 457, 1, 40, "umber")
-        cv.rect(40, 440, 3, 14, "soot")
-        cv.rect(39, 438, 5, 3, "gold")
+        props.rock(cv, -50, 540, 100, 120, "navy", "violet0", "ink")
+        props.rock(cv, 186, 540, 140, 136, "navy", "violet0", "ink")
+        cv.line([(208, 442), (250, 405), (292, 438)], "ochre")    # warm rim where the low Sun catches the rock
+        cv.rect(-48, 404, 104, 6, "brown")                      # a pier deck with posts, lower left
+        cv.rect(-48, 404, 104, 1, "tan")
+        for x in range(-40, 56, 14):
+            cv.rect(x, 410, 3, 100, "soot")
+            cv.rect(x, 410, 1, 100, "umber")
+        cv.rect(46, 388, 3, 16, "soot")
+        cv.rect(45, 386, 5, 3, "gold")
     sc.layer("foreground", fore, depth=1.3)
     sc.kind("foreground rock", "pier", "pier lamp")
-    sc.light((41, 439), 22, "gold", 0.7, depth=1.3, flicker=0.1)
+    sc.light((47, 387), 24, "gold", 0.7, depth=1.3, flicker=0.1)
 
     sc.particles("motes", (60, 190, 240, 110), 26, vel=(3, -4), life=6.0,
                  colors=("gold", "cream1", "gold") if tod in ("dusk", "dawn") else ("blue1", "cream1"),

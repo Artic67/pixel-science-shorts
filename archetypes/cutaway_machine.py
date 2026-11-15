@@ -33,7 +33,7 @@ VALUES = ["ticks", "period_s", "angle_deg", "elapsed_s", "revs", "rpm"]
 WALL_FLOOR = 340               # where the back wall meets the floor
 FLOOR = 404                    # engine bench feet (kept for the engine subject)
 BENCH = 356
-CORNER = 44                    # x of the corner between side wall and back wall
+CORNER = 66                    # x of the corner between side wall and back wall
 LAMP = (150, 112)
 PPM = 118.0                    # pixels per metre in the clock's plane
 
@@ -57,10 +57,15 @@ def build(sc):
     def wall(cv, t):
         rng = sc.rng("bricks")
         craft.lit_surface(cv, CORNER, -48, 320 - CORNER, WALL_FLOOR + 48, "brick", (14, 7), (LAMP[0], LAMP[1] + 70), 210, rng,
-                          base=2.0, gain=2.4, shade=cast, mortar="violet0", jitter=0.45)
+                          base=1.5, gain=1.7, shade=cast, mortar="violet0", jitter=0.45)
         # side wall: boards running to the vanishing point, darker than the back wall
         cv.poly([(-48, -48), (CORNER, -48), (CORNER, WALL_FLOOR), (-48, WALL_FLOOR + 96)], "violet1")
         cv.poly([(-48, 96), (CORNER, 120), (CORNER, WALL_FLOOR), (-48, WALL_FLOOR + 96)], "mauve")     # lit lower part
+        cv.poly([(-48, 250), (CORNER, 236), (CORNER, WALL_FLOOR), (-48, WALL_FLOOR + 96)], "taupe")    # wainscot boards, nearer the lamp pool
+        cv.line([(-48, 250), (CORNER, 236)], "tan")
+        for k in range(8):
+            xk = -48 + k * 15
+            cv.line([(xk, 250 - (xk + 48) * 0.123), (xk, WALL_FLOOR + 96 - (xk + 48) * 0.84)], "mauve")
         for k in range(9):
             y0 = -48 + k * 52
             cv.line([(-48, y0 + (y0 - 250) * 0.42), (CORNER, y0)], "violet1" if y0 > 110 else "violet0")
@@ -95,11 +100,11 @@ def build(sc):
         cv.rect(wx + 8, wy + wh - 14, 1, 9, "green1")
         cv.rect(wx + 10, wy + wh - 11, 1, 6, "green2")
         # tool board on the back wall, with its own contact shadow
-        bx, by = 54, 162
-        cv.rect(bx + 2, by + 54, 62, 3, "violet0")
-        craft.box(cv, bx, by, 62, 54, "wood", light="right", base=2)
+        bx, by = 74, 162
+        cv.rect(bx + 2, by + 54, 58, 3, "violet0")
+        craft.box(cv, bx, by, 58, 54, "wood", light="right", base=2)
         for yy in range(by + 5, by + 52, 6):
-            for xx in range(bx + 5, bx + 60, 6):
+            for xx in range(bx + 5, bx + 56, 6):
                 cv.px(xx, yy, "umber")
         cv.rect(bx + 9, by + 8, 3, 24, "tan")
         cv.rect(bx + 5, by + 6, 11, 6, "grey1")                          # hammer
@@ -124,7 +129,7 @@ def build(sc):
         cv.poly([(-48, WALL_FLOOR + 96), (CORNER, WALL_FLOOR), (CORNER + 6, WALL_FLOOR), (-48, WALL_FLOOR + 110)], "soot")   # side wall foot
         cv.rect(CORNER, WALL_FLOOR, 320, 2, "soot")                      # occlusion where wall meets floor
         # work bench at the left, behind the machine's plane
-        craft.box(cv, 46, 302, 64, 7, "wood", light="right", base=3)
+        craft.box(cv, 46, 302, 64, 7, "wood", light="right", base=4)
         cv.rect(46, 309, 64, 2, "umber")
         for lx in (50, 100):
             craft.box(cv, lx, 311, 6, 50, "wood", light="right", base=2)
@@ -186,15 +191,29 @@ def build(sc):
                  depth=1.0, twinkle=0.3)
     sc.secondary("dust in lamp light")
 
-    def near(cv, t):                                    # foreground silhouettes with a warm rim from the lamp
-        cv.rect(-48, 446, 78, 90, "navy")
-        cv.rect(-48, 446, 78, 2, "ochre")
-        cv.rect(-30, 424, 34, 22, "indigo")
-        cv.rect(-30, 424, 34, 1, "ochre")
-        cv.rect(250, 458, 70, 80, "navy")
-        cv.rect(250, 458, 70, 2, "ochre")
-        cv.poly([(262, 458), (284, 436), (300, 436), (300, 458)], "indigo")      # vise
-        cv.line([(284, 436), (300, 436)], "ochre")
+    def near(cv, t):                                    # foreground: a bench edge with tools, dark, rimmed warm by the lamp
+        cv.rect(-48, 410, 96, 130, "navy")
+        cv.rect(-48, 410, 96, 2, "ochre")
+        cv.rect(-48, 412, 96, 1, "brown")
+        cv.rect(-36, 380, 30, 30, "indigo")                                      # jar
+        cv.rect(-36, 380, 30, 1, "ochre")
+        cv.rect(-6, 380, 1, 30, "brown")
+        cv.poly([(2, 410), (10, 372), (16, 372), (24, 410)], "indigo")            # mallet handle and head
+        cv.rect(4, 364, 20, 10, "indigo")
+        cv.rect(4, 364, 20, 1, "ochre")
+        cv.rect(218, 430, 100, 110, "navy")                                      # crate at the right
+        cv.rect(218, 430, 100, 2, "ochre")
+        cv.line([(218, 432), (318, 520)], "indigo")
+        cv.poly([(236, 430), (258, 404), (280, 404), (280, 430)], "indigo")      # vise
+        cv.line([(258, 404), (280, 404)], "ochre")
+        cv.rect(264, 392, 6, 12, "indigo")
+        cv.rect(256, 100, 9, 330, "navy")                                        # a pipe down the right edge, with a valve
+        cv.rect(256, 100, 1, 330, "ochre")
+        cv.rect(251, 250, 19, 8, "indigo")
+        cv.rect(251, 250, 19, 1, "ochre")
+        cv.ellipse(260, 240, 8, 3, "indigo", outline="ochre")
+        cv.rect(-48, 100, 14, 310, "navy")                                       # a door post at the left edge
+        cv.rect(-35, 100, 1, 310, "ochre")
     sc.layer("near", near, depth=1.3)
     sc.kind("foreground crate", "vise")
     sc.vignette(0.12, "indigo")
@@ -239,9 +258,9 @@ def _clock(sc, ts, cx):
         x, y, w, h = case
         craft.contact(cv, x - 12, base, w + 30, "wood", depth=3)           # the clock's shadow pooling at its foot
         craft.box(cv, x - 5, y, w + 10, h, "wood", light="left", base=2)   # case
-        cv.rect(x, y + 4, w, h - 14, "violet0")                            # the cut-open inside, dark so brass reads
+        cv.rect(x, y + 4, w, h - 14, "violet1")                            # the cut-open inside: lit back board
         for yy in range(y + 68, y + h - 12, 8):
-            cv.rect(x, yy, w, 1, "indigo")
+            cv.rect(x, yy, w, 1, "violet0")
         cv.rect(x, y + 4, 3, h - 14, "indigo")                             # inner wall in shadow
         cv.rect(x + w - 2, y + 4, 2, h - 14, "violet1")
         craft.box(cv, x - 9, y - 6, w + 18, 7, "wood", light="left", base=3)      # cornice
@@ -293,13 +312,13 @@ def _clock(sc, ts, cx):
         cv.line([(pivot[0] + 1, pivot[1]), (bx + 1, by)], "umber", 1)
         craft.ball(cv, bx, by, 10, "brass", base=2)
     sc.layer("clock_works", works, depth=1.0, static=False)       # the mechanism at camera rate
-    sc.light("bob", 26, "gold", 0.3)
-    sc.light((cx, top + 110), 60, "gold", 0.1)
+    sc.light("bob", 30, "gold", 0.5)
+    sc.light((cx, top + 60), 95, "gold", 0.34)                             # the lamp's pool falls on the clock itself
     sc.kind("clock case", "cornice", "dial", "clock hand", "escape wheel", "anchor", "gear", "weight", "pendulum bob")
     sc.secondary("gear train", "weight creeping down")
     sc.subject(lambda t: (cx - 46, top - 24, cx + 46, base),
                parts=lambda t: [(cx - 28, top + 4, cx + 28, top + 60), (cx - 36, top + 66, cx + 36, top + 118),
-                                (bob(t)[0] - 12, bob(t)[1] - 12, bob(t)[0] + 12, bob(t)[1] + 12)])
+                                (cx - 34, top + 118, cx + 34, pivot[1] + Lp_draw + 12)])      # dial, train, the pendulum's whole sweep
     sc.inside("clock", lambda t: (cx - 50, top - 24, cx + 50, base), (20, 98, 260, base + 1))
     sc.inside("bob", lambda t: (bob(t)[0] - 10, bob(t)[1] - 10, bob(t)[0] + 10, bob(t)[1] + 10),
               (case[0], case[1], case[0] + case[2], case[1] + case[3] - 8))
