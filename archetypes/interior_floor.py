@@ -20,7 +20,7 @@ PARAMS = {
     "swing_px": (62, "pendulum: half-width of the drawn swing in px"),
     "globe_spin": (0.6, "globe: radians per second (animatable)"),
     "people": (0, "figures by the dais, 0 to 2. The pendulum is drawn hall-sized whatever length_m says, so add figures only for a long pendulum (10 m or more)"),
-    "shafts": (0.15, "light shaft strength (animatable)"),
+    "shafts": (0.11, "light shaft strength (animatable)"),
     "lamp": (0.4, "warm glow on the subject (animatable)"),
 }
 CAMERAS = {
@@ -42,7 +42,7 @@ def build(sc):
     tod = "night" if moon else P("tod")
     subject = P("subject")
     wall, wall2, wall3 = ("slate2", "slate3", "slate1") if moon else ("mauve", "rose", "violet1")
-    wins = [(45, 122), (135, 114), (225, 122)]
+    wins = [(84, 122), (135, 114), (186, 122)]
 
     def back(cv, t):
         cv.rect(-48, -48, cv.w, FLOOR_Y + 48, wall)
@@ -60,9 +60,9 @@ def build(sc):
             cv.rect(-48, 199, cv.w, 1, "sky")
         else:
             # stone blocks whose tone is baked from the window light: a pool of dusk on the wall
-            craft.lit_surface(cv, -48, 92, cv.w, FLOOR_Y - 92, "plaster", (28, 12), (135, 196), 220, rng, base=1.2, gain=2.4, jitter=0.4)
+            craft.lit_surface(cv, -48, 92, cv.w, FLOOR_Y - 92, "plaster", (22, 11), (135, 196), 200, rng, base=1.4, gain=2.2, jitter=0.5, mortar="violet1")
         for wx, wy in wins:
-            w, h = 40, FLOOR_Y - wy - 46
+            w, h = 32, FLOOR_Y - wy - 46
             if moon:
                 cv.rect(wx - w // 2 - 3, wy - 3, w + 6, h + 6, "grey1")
                 cv.rect(wx - w // 2, wy, w, h, "ink")
@@ -91,29 +91,58 @@ def build(sc):
             cv.rect(wx - w // 2 - 6, wy + h + 3, w + 12, 1, "cream0")
         cv.rect(-48, FLOOR_Y - 12, cv.w, 12, "slate1" if moon else "maroon")
         cv.rect(-48, FLOOR_Y - 12, cv.w, 1, "grey1" if moon else "taupe")
-        for px_ in (90, 180):                                   # pilasters between the windows, with lamps
+        for px_ in (110, 160):                                   # pilasters between the windows, with lamps
             craft.cylinder(cv, px_ - 5, 96, 10, FLOOR_Y - 108, "iron" if moon else "plaster", light="left" if px_ < 135 else "right", base=3)
             cv.rect(px_ - 7, 92, 14, 5, "grey1" if moon else "tan")
             cv.rect(px_ - 3, 150, 6, 9, "slate1")
             cv.rect(px_ - 2, 152, 4, 5, "sky" if moon else "gold")
         for x_ in range(-44, 316, 26):                          # wainscot panels under the sills
-            if abs(x_ + 11 - 90) > 16 and abs(x_ + 11 - 180) > 16:
+            if abs(x_ + 11 - 110) > 16 and abs(x_ + 11 - 160) > 16:
                 cv.rect(x_, FLOOR_Y - 52, 22, 36, "violet1" if not moon else "slate1")
                 cv.rect(x_ + 1, FLOOR_Y - 51, 20, 1, "taupe" if not moon else "grey1")
                 cv.rect(x_ + 1, FLOOR_Y - 51, 1, 34, "taupe" if not moon else "grey1")
                 cv.rect(x_ + 3, FLOOR_Y - 48, 16, 28, "mauve" if not moon else "slate2")
         cv.rect(-48, FLOOR_Y - 56, cv.w, 2, "tan" if not moon else "grey1")
-        for px_ in (90, 180):                                   # pilaster bases
+        for px_ in (110, 160):                                   # pilaster bases
             cv.rect(px_ - 8, FLOOR_Y - 22, 16, 10, "grey1")
             cv.rect(px_ - 8, FLOOR_Y - 22, 16, 1, "cream0")
-        for bx_ in (26, 116, 206):
-            cv.rect(bx_ + 2, FLOOR_Y - 13, 38, 2, "violet0" if not moon else "slate0")    # bench shadow on the wall
-        for bx_ in (26, 116, 206):                              # benches along the wall
-            cv.rect(bx_, FLOOR_Y - 24, 38, 4, "grey0" if moon else "ochre")
-            cv.rect(bx_, FLOOR_Y - 24, 38, 1, "grey3" if moon else "tan")
+        for bx_ in (68, 120, 172):
+            cv.rect(bx_ + 2, FLOOR_Y - 13, 30, 2, "violet0" if not moon else "slate0")    # bench shadow on the wall
+        for bx_ in (68, 120, 172):                              # benches along the wall
+            cv.rect(bx_, FLOOR_Y - 24, 30, 4, "grey0" if moon else "ochre")
+            cv.rect(bx_, FLOOR_Y - 24, 30, 1, "grey3" if moon else "tan")
             cv.rect(bx_ + 3, FLOOR_Y - 20, 3, 8, "slate1" if moon else "brown")
-            cv.rect(bx_ + 32, FLOOR_Y - 20, 3, 8, "slate1" if moon else "brown")
+            cv.rect(bx_ + 24, FLOOR_Y - 20, 3, 8, "slate1" if moon else "brown")
     sc.layer("back_wall", back, depth=0.6)
+
+    def sides(cv, t):
+        """Side walls running back to the end wall: courses and pilasters shrink toward the corner."""
+        dark, mid, lit, line = (("slate1", "slate2", "slate3", "slate0") if moon else ("violet1", "mauve", "taupe", "violet0"))
+        for sgn, corner, edge in ((-1, 56, -48), (1, 214, 318)):
+            def yy(x, y_corner):                               # a horizontal on the end wall, carried out along the side wall
+                return y_corner + (y_corner - 168) * 0.62 * (corner - x) * sgn * -1 / 104.0 * -1
+            top_c, mid_c, base_c = 92, 184, FLOOR_Y
+            cv.poly([(corner, -48), (edge, -48), (edge, yy(edge, top_c)), (corner, top_c)], "violet0" if not moon else "slate1")
+            cv.poly([(corner, top_c), (edge, yy(edge, top_c)), (edge, yy(edge, mid_c)), (corner, mid_c)], dark)
+            cv.poly([(corner, mid_c), (edge, yy(edge, mid_c)), (edge, yy(edge, base_c)), (corner, base_c)], mid)
+            for yc in range(top_c, base_c, 13):                # stone courses converging on the corner
+                cv.line([(corner, yc), (edge, yy(edge, yc))], line)
+            cv.line([(corner, mid_c), (edge, yy(edge, mid_c))], lit)
+            for k, f in enumerate((0.3, 0.72)):                # two pilasters, the nearer one larger
+                x = corner + (edge - corner) * f
+                wpx = 7 + k * 5
+                cv.poly([(x - wpx / 2, yy(x, top_c)), (x + wpx / 2, yy(x, top_c)), (x + wpx / 2, yy(x, base_c)), (x - wpx / 2, yy(x, base_c))], lit)
+                cv.line([(x + sgn * wpx / 2, yy(x, top_c)), (x + sgn * wpx / 2, yy(x, base_c))], line)
+                cv.rect(x - wpx / 2 - 2, yy(x, top_c) - 3, wpx + 4, 4, "cream0" if not moon else "grey3")
+                cv.rect(x - wpx / 2 - 2, yy(x, base_c) - 5, wpx + 4, 5, "grey1")
+            xa, xb = corner + (edge - corner) * 0.42, corner + (edge - corner) * 0.6   # a tall side window, lit
+            cv.poly([(xa, yy(xa, 118)), (xb, yy(xb, 118)), (xb, yy(xb, 176)), (xa, yy(xa, 176))], "gold" if not moon else "navy")
+            cv.poly([(xa, yy(xa, 118)), (xb, yy(xb, 118)), (xb, yy(xb, 140)), (xa, yy(xa, 140))], "orange" if not moon else "ink")
+            cv.line([(xa, yy(xa, 118)), (xa, yy(xa, 176))], line)
+            cv.line([(xb, yy(xb, 118)), (xb, yy(xb, 176))], line)
+            cv.line([(corner, -48), (corner, base_c)], line)   # the corner itself, in shadow
+    sc.layer("side_walls", sides, depth=0.7)
+    sc.kind("side wall", "side pilaster", "side window", "stone course")
     sc.kind("wall block", "window", "mullion", "sill", "skirting", "pilaster", "wall lamp", "bench")
 
     def ropes(cv, t):                                           # stanchions and rope around the dais, mid depth
@@ -126,7 +155,7 @@ def build(sc):
             cv.px(232 - k * 3, 336 + round(5 * math.sin(k / 11 * math.pi)), "red")
     sc.layer("stanchions", ropes, depth=0.92)
     sc.kind("stanchion", "rope")
-    for px_ in (90, 180):
+    for px_ in (110, 160):
         sc.light((px_, 154), 26, "sky" if moon else "gold", 0.45, depth=0.6, flicker=0.08, seed=px_)
     if moon:
         def earth(cv, t):
@@ -137,7 +166,7 @@ def build(sc):
         sc.secondary("earth turning")
     else:
         for wx, wy in wins:
-            sc.light((wx, wy + 40), 58, "gold" if tod in ("dusk", "dawn") else "blue1", 0.3, depth=0.6)
+            sc.light((wx, wy + 40), 26, "gold" if tod in ("dusk", "dawn") else "blue1", 0.12, depth=0.6)
     sc.anchor("window", (135, 100), 0.6)
 
     def floor(cv, t):
@@ -159,6 +188,11 @@ def build(sc):
         cv.ellipse(cx, cy - 1, rx - 52, ry - 19, "cream1", outline="ochre")
         cv.ellipse(cx, cy - 1, rx - 62, ry - 23, "gold", outline="ochre")
         cv.ellipse(cx, cy - 1, rx - 30, ry - 11, None, outline="taupe")
+        for k in range(60):                                               # inlaid dashes on the brass rim
+            a_ = k * math.pi / 30
+            if k % 2:
+                cv.px(cx + math.cos(a_) * (rx - 2), cy - 1 + math.sin(a_) * (ry - 1), "umber")
+                cv.px(cx + math.cos(a_) * (rx - 1), cy - 1 + math.sin(a_) * (ry - 0.5), "umber")
         for k in range(36):
             a = k * math.pi / 18
             x0, y0 = cx + math.cos(a) * (rx - 9), cy - 1 + math.sin(a) * (ry - 4)
@@ -171,7 +205,7 @@ def build(sc):
     sc.anchor("dais", (DAIS[0], DAIS[1]), 1.0)
 
     def columns(cv, t):
-        for x in (38, 214):
+        for x in (47, 205):
             cv.rect(x, -48, 18, FLOOR_Y + 60, "grey1" if not moon else "slate3")
             for k in (3, 8, 13):
                 cv.rect(x + k, -48, 1, FLOOR_Y + 56, "slate3" if not moon else "slate1")
@@ -188,12 +222,14 @@ def build(sc):
 
     for i, (wx, wy) in enumerate(wins):
         dx = (wx - 135) * 0.5 + 34
-        sc.shaft((wx, wy + 30), (wx + dx, 322), 30, 70, "gold" if not moon else "blue1", 1.0, depth=0.8, seed=i)
-        sc.light((wx + dx, 300), 54, "gold" if not moon else "blue1", 1.0, squash=0.32, depth=1.0, gate=lambda t: 0.35 * P("shafts", t) / 0.15)
+        sc.shaft((wx + 4, FLOOR_Y - 40), (wx + dx, 322), 26, 70, "gold" if not moon else "blue1", 1.0, depth=0.8, seed=i)
+        sc.light((wx + dx, 300), 54, "gold" if not moon else "blue1", 1.0, squash=0.32, depth=1.0, gate=lambda t: 0.3 * P("shafts", t) / 0.11)
         fn = sc.items[-1]["fn"]
-        sc.items[-1]["fn"] = (lambda frame, t, s, fn=fn: _scaled(fn, frame, t, s, P("shafts", t)))
-    sc.particles("dust", (10, 90, 260, 300), 46, vel=(2.5, 3.5), life=7.0,
-                 colors=("gold", "cream1") if not moon else ("blue1", "cream1"), sway=(4, 0.25), depth=0.9, twinkle=0.35)
+        sc.items[-1]["fn"] = (lambda frame, t, s, fn=fn, i=i: _scaled(fn, frame, t, s, P("shafts", t) * (1 + 0.3 * math.sin(t * 0.9 + i * 2.1))))
+    sc.particles("dust", (40, 200, 220, 150), 70, vel=(5.0, 7.0), life=5.0,
+                 colors=("cream1", "gold") if not moon else ("cream1", "blue1"), sway=(5, 0.3), depth=0.9, twinkle=0.3)
+    sc.particles("motes", (60, 230, 180, 110), 16, vel=(4.0, 5.0), life=6.0, size=2,
+                 colors=("gold", "cream0") if not moon else ("blue1", "cream0"), sway=(6, 0.2), depth=1.1, twinkle=0.2)
     sc.secondary("dust in light shafts", "shaft shimmer")
 
     n_people = int(P("people"))

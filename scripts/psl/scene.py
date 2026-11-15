@@ -224,9 +224,9 @@ class Scene:
                 if (b[1] - self.H / 2 - y) * z + self.H / 2 >= SAFE_Y - 0.5:
                     break
                 z = max(1.0, z - 0.08)
-        if abs(z - 1.0) < 1e-6:
-            x, y = snap(x), snap(y)
-        return x, y, z
+        # whole-pixel camera: the zoom steps so the view width changes by 2 px at a time, the offset is integer
+        z = round(z * (self.W / 2)) / (self.W / 2)
+        return snap(x), snap(y), z
 
     def project(self, x, y, depth=1.0, cam=None):
         """Home-view point -> screen pixel (floats) under the current camera."""
@@ -329,8 +329,8 @@ class Scene:
             cost = 0.04 * math.hypot(dx, dy) + (0.0 if k == 0 else 2.0)
             if box[0] < 10 or box[2] > self.W - 10 or box[1] < SAFE_Y + 4 or box[3] > self.H - 14:
                 cost += 500
-            for sb in subj:
-                if box[0] < sb[2] and sb[0] < box[2] and box[1] < sb[3] and sb[1] < box[3]:
+            for sb in subj:                                   # keep 8 px of air between a label and the subject
+                if box[0] < sb[2] + 8 and sb[0] - 8 < box[2] and box[1] < sb[3] + 8 and sb[1] - 8 < box[3]:
                     cost += 90
             for (qx, qy) in anchors:
                 if box[0] - 3 < qx < box[2] + 3 and box[1] - 3 < qy < box[3] + 3:
@@ -343,7 +343,7 @@ class Scene:
                 patch_ = lum[y0:y1, x0:x1]
                 if patch_.size:
                     busy = (np.abs(np.diff(patch_, axis=1)) > 14).mean() if patch_.shape[1] > 1 else 0.0
-                    cost += 40 * float(busy)
+                    cost += 160 * float(busy)
             if best is None or cost < best[0]:
                 best = (cost, tx, ty)
         self._placed[nid] = (best[1], best[2], w, h, t0, t1)
@@ -394,7 +394,7 @@ class Scene:
             m = np.asarray(im) > 0
             along = np.clip(((sc._xx - ax) * dx + (sc._yy - ay) * dy) / (ln * ln), 0, 1)
             across = np.abs((sc._xx - ax) * nx + (sc._yy - ay) * ny) / np.maximum(1.0, wa + (wb - wa) * along)
-            soft = np.clip(1 - across ** 3, 0, 1)             # edges fall off, so the dither feathers them
+            soft = np.clip((1 - across) * 5, 0, 1)            # a crisp wedge: only a narrow edge band is dithered
             k = intensity * (1 + 0.12 * smooth_noise(on_twos(t), seed))
             frame[m] += ((1 - 0.85 * along[m]) * soft[m] * k)[:, None] * col
         self.fx("shaft", fn)

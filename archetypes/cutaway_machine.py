@@ -3,6 +3,7 @@ import math
 
 from psl import craft, props, sims
 from psl.canvas import perspective_floor
+from psl.ease import EASES
 
 NAME = "cutaway_machine"
 DOC = ("Night workshop in three planes: lamp-lit brick back wall with a window recess, a side wall with shelves, a "
@@ -24,8 +25,8 @@ CAMERAS = {
     "wide_push": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": -6, "zoom": 1.0}, "to": {"x": 6, "y": 20, "zoom": 1.16}, "ease": "inout"}],
     "bench_pan": [{"f0": 0, "f1": 1, "from": {"x": -24, "y": 24, "zoom": 1.1}, "to": {"x": 24, "y": 24, "zoom": 1.1}, "ease": "inout"}],
     "cutaway_zoom": [{"f0": 0, "f1": 0.25, "from": {"x": 0, "y": 0, "zoom": 1.0}, "to": {"x": 0, "y": 2, "zoom": 1.05}, "ease": "linear"},
-                     {"f0": 0.25, "f1": 0.6, "to": {"anchor": "subject", "y": 0, "zoom": 1.26}, "ease": "anticipate_overshoot"},
-                     {"f0": 0.6, "f1": 1, "to": {"anchor": "subject", "y": 4, "zoom": 1.32}, "ease": "linear"}],
+                     {"f0": 0.25, "f1": 0.6, "to": {"anchor": "subject", "y": 0, "zoom": 1.18}, "ease": "anticipate_overshoot"},
+                     {"f0": 0.6, "f1": 1, "to": {"anchor": "subject", "y": 4, "zoom": 1.22}, "ease": "linear"}],
     "hold_drift": [{"f0": 0, "f1": 1, "from": {"x": -6, "y": 30, "zoom": 1.25}, "to": {"x": 6, "y": 34, "zoom": 1.3}, "ease": "linear"}],
 }
 ANCHORS = ["subject", "bob", "escapement", "hands", "piston", "crank", "lamp", "window"]
@@ -230,7 +231,7 @@ def _clock(sc, ts, cx):
     Lp_draw = max(60.0, min(128.0, Lp))
     sc.size("pendulum length", P("length_m"), Lp_draw, "main")
     sc.size("clock case height", (base - top) / PPM, base - top, "main")
-    gain = math.radians(13) / math.radians(max(P("theta0_deg"), 0.1))
+    gain = math.radians(11.5) / math.radians(max(P("theta0_deg"), 0.1))
 
     def theta(t):
         return sim.at(t * ts, "theta") * gain
@@ -272,9 +273,15 @@ def _clock(sc, ts, cx):
         cv.rect(x, y + 4, w, 2, "indigo")
     sc.layer("clock_case", body, depth=1.0)
 
+    half = sim.period / 2 / ts                        # film seconds between ticks
+
+    def since_tick(t):
+        return (t - half * 0.5) % half if half > 0 else 1.0
+
     def works(cv, t):
         n = ticks(t)
-        tick_ang = n * (2 * math.pi / 30)
+        u = min(1.0, since_tick(t) / 0.22)             # the wheel jumps a tooth, overshoots and settles
+        tick_ang = (n - 1 + EASES["settle"](u)) * (2 * math.pi / 30)
         a = theta(t)
         dx, dy = cx, top + 32
         craft.ball(cv, dx, dy, 26, "brass", base=1, spec=False)            # bezel
@@ -301,6 +308,10 @@ def _clock(sc, ts, cx):
             cv.line([(ex, ey), (px_, py_)], "blue1", 2)
             cv.line([(px_, py_), (px_ - s_ * 2, py_ + 6)], "blue1", 2)
         cv.rect(ex - 1, ey - 1, 3, 3, "cream1")
+        if since_tick(t) < 0.13:                       # tick: a small spark where pallet meets tooth
+            sx_ = ex + (12 if n % 2 else -12)
+            for dx_, dy_ in ((0, -4), (3, -2), (-3, -2), (0, 3)):
+                cv.rect(sx_ + dx_, ey + 2 + dy_, 2, 2, "cream1")
         props.gear(cv, ex + 24, ey + 26, 8, -tick_ang * 0.6, 10, "ochre", "umber", "brown")
         props.gear(cv, ex - 25, ey + 28, 9, -tick_ang * 0.45, 10, "gold", "umber", "ochre")
         wy = top + 132 + (n % 240) * 0.1                                   # the weight creeping down its chain
@@ -313,6 +324,7 @@ def _clock(sc, ts, cx):
         craft.ball(cv, bx, by, 10, "brass", base=2)
     sc.layer("clock_works", works, depth=1.0, static=False)       # the mechanism at camera rate
     sc.light("bob", 30, "gold", 0.5)
+    sc.light((cx, top + 84), 30, "cream1", 1.0, gate=lambda t: 0.5 * max(0.0, 1 - since_tick(t) / 0.18))    # the tick flashes
     sc.light((cx, top + 60), 95, "gold", 0.34)                             # the lamp's pool falls on the clock itself
     sc.kind("clock case", "cornice", "dial", "clock hand", "escape wheel", "anchor", "gear", "weight", "pendulum bob")
     sc.secondary("gear train", "weight creeping down")

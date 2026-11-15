@@ -93,8 +93,8 @@ def label_report(labels, subject=None, zone_y=CAPTION_ZONE_Y, frame=(270, 480), 
             problems.append(f"label '{nid}' is in the caption zone")
         if box[0] < margin or box[2] > frame[0] - margin or box[3] > frame[1] - margin:
             problems.append(f"label '{nid}' touches the frame edge")
-        if subject is not None and _overlap(box, subject):
-            problems.append(f"label '{nid}' covers the subject")
+        if subject is not None and _overlap(box, subject, 3):
+            problems.append(f"label '{nid}' covers or touches the subject")
         for nid2, b2 in labels[i + 1:]:
             if _overlap(box, b2, 2):
                 problems.append(f"labels '{nid}' and '{nid2}' overlap")

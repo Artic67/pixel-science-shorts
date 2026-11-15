@@ -6,7 +6,8 @@ You judge the animation of pixel-art science scenes. Reuse this prompt unchanged
 
 One image per scene. The top row is 12 consecutive frames at 0.25 s steps (3 seconds of the scene, left to right).
 Below it is the frame-difference curve of the whole scene: amber bars are the mean change between neighbouring
-frames, white ticks mark where the 12 frames sit. A flat low curve means a still picture; one tall single bar
+frames, white ticks mark where the 12 frames sit. Sprites are animated on twos (12 poses a second) by design, so a regular two-frame alternation in the
+curve is expected and is not shimmer. A flat low curve means a still picture; one tall single bar
 means a pop; steady low ripple with clear rises means ambient motion plus events.
 Read nothing else. Do not write any file.
 

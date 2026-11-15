@@ -125,7 +125,7 @@ Values: `angle_deg`, `period_s`, `swings`, `elapsed_s`, `g`
 | `swing_px` | `62` | pendulum: half-width of the drawn swing in px |
 | `globe_spin` | `0.6` | globe: radians per second (animatable) |
 | `people` | `0` | figures by the dais, 0 to 2. The pendulum is drawn hall-sized whatever length_m says, so add figures only for a long pendulum (10 m or more) |
-| `shafts` | `0.15` | light shaft strength (animatable) |
+| `shafts` | `0.11` | light shaft strength (animatable) |
 | `lamp` | `0.4` | warm glow on the subject (animatable) |
 
 ## microscope_cell

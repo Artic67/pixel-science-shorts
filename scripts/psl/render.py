@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from . import ROOT, preset, read_json, write_json
-from .captions import draw_caption, render as caption_render
+from .captions import arrival, draw_caption, render as caption_render
 from .palette import Palette, bayer8, grade
 from .spec import TAIL_S, scene_render_spec
 
@@ -226,7 +226,9 @@ def film_frames(film, tl, paths, captions=True, pal=None):
                 t = f_global / fps
                 for c in caps:
                     if c["t"] <= t < c["end"]:
-                        fr = draw_caption(fr, pal, c["text"], cfg, hide_numbers=t < c.get("reveal_t", c["t"]) - 1e-6)
+                        dy, fade = arrival(round((t - c["t"]) * fps))
+                        fr = draw_caption(fr, pal, c["text"], cfg, fade=fade, dy=dy,
+                                          hide_numbers=t < c.get("reveal_t", c["t"]) - 1e-6)
                         break
             yield f_global, fr
             f_global += 1

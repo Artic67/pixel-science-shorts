@@ -96,7 +96,16 @@ def render(text, pal, cfg=None, size=(270, 480), hide_numbers=False):
     return out
 
 
-def draw_caption(idx, pal, text, cfg=None, fade=1.0, hide_numbers=False):
+def arrival(age_frames):
+    """(dy, fade) for a caption that has been up for this many frames: it drops in from 5 px above, overshoots
+    by one pixel, settles, while its band fades up. Whole pixels only."""
+    steps = (-5, -3, -1, 1, 1, 0)
+    if age_frames >= len(steps):
+        return 0, 1.0
+    return steps[max(0, int(age_frames))], min(1.0, (int(age_frames) + 1) / 4)
+
+
+def draw_caption(idx, pal, text, cfg=None, fade=1.0, hide_numbers=False, dy=0):
     """Composite one caption over a palette-index frame; returns a new index frame.
     The band is a blend toward the band colour at band_alpha, snapped back to the palette, so the scene stays
     visible through it. fade 0..1 scales the band (used for the two-frame in and out)."""
@@ -114,7 +123,8 @@ def draw_caption(idx, pal, text, cfg=None, fade=1.0, hide_numbers=False):
         a[-1] *= 0.5
         out[y0:y1] = pal.quantize(rgb * (1 - a) + band * a)
     if fade >= 0.5:
-        out[r["rim"]] = pal.index[cfg["shadow"]]
-        out[r["ink"]] = pal.index[cfg["ink"]]
-        out[r["amber"]] = pal.index[cfg["highlight"]]
+        sh = (lambda m: np.roll(m, dy, 0)) if dy else (lambda m: m)
+        out[sh(r["rim"])] = pal.index[cfg["shadow"]]
+        out[sh(r["ink"])] = pal.index[cfg["ink"]]
+        out[sh(r["amber"])] = pal.index[cfg["highlight"]]
     return out
