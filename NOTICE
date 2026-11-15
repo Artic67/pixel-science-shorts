@@ -17,9 +17,8 @@ Pipeline ideas derive from cinecode
   substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 
 Fonts (assets/fonts), SIL Open Font License 1.1, licence texts beside the files
-  Pixelify Sans, Copyright 2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans)
   Silkscreen, Copyright 2001 The Silkscreen Project Authors (https://github.com/googlefonts/silkscreen)
-  caption16.json and label8.json are glyph atlases baked from these fonts by scripts/bake_font.py.
+  label8.json is a glyph atlas baked from this font by scripts/bake_font.py. Captions use it at scale 2.
   The micro sign in label8.json is drawn by this project.
 
 Optional local voice, installed by the user on request and not distributed here

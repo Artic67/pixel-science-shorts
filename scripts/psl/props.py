@@ -65,10 +65,17 @@ def mountains(cv, base, amp, seed, color, shade=None, snow=None, snow_line=0.62,
     a[body, 3] = 255
     slope = np.gradient(top)
     if shade is not None:
-        facet = np.cumsum(np.sign(slope)) % 9 < 4
-        sh = body & (slope[None, :] > 0.12) & (((ys - top[None, :]) < amp * 0.9))
-        a[sh & ((np.arange(w)[None, :] + ys) % 2 == 0), :3] = cv.pal.c(shade)[:3]
-        a[sh & facet[None, :], :3] = cv.pal.c(shade)[:3]
+        # faces that turn away from the light: solid near the ridge, breaking into dither lower down
+        run = np.zeros(w)
+        for i in range(1, w):
+            run[i] = run[i - 1] + 1 if slope[i] > 0.1 else 0
+        depth = (ys - top[None, :])
+        reach = (10 + run * 1.6)[None, :]
+        face = body & (slope[None, :] > 0.1)
+        a[face & (depth < reach), :3] = cv.pal.c(shade)[:3]
+        a[face & (depth >= reach) & (depth < reach * 1.8) & ((np.arange(w)[None, :] + ys) % 2 == 0), :3] = cv.pal.c(shade)[:3]
+        strata = body & ((depth % 17) == 16) & (depth > 12) & (((np.arange(w)[None, :] // 9 + depth // 17) % 3) != 0)
+        a[strata, :3] = cv.pal.c(shade)[:3]
     if lit is not None:
         edge = body & ((ys - top[None, :]) < 2) & (slope[None, :] < 0.3)
         a[edge, :3] = cv.pal.c(lit)[:3]
@@ -114,15 +121,19 @@ def house(cv, x, base, w, h, wall="taupe", roof="maroon", lit="gold", dark="slat
     cv.rect(x, base - h, w, h, wall)
     cv.poly([(x - 1, base - h), (x + w, base - h), (x + w // 2, base - h - max(3, w // 3))], roof)
     cv.rect(x + w - 1, base - h, 1, h, "tan")
-    for xx in range(int(x + 2), int(x + w - 2), 4):
-        cv.rect(xx, base - h + 3, 2, 3, lit if (rng is None or rng.random() < 0.7) else dark)
+    for yy in range(int(base - h + 3), int(base - 4), 7):
+        for xx in range(int(x + 2), int(x + w - 2), 4):
+            cv.rect(xx, yy, 2, 3, lit if (rng is None or rng.random() < 0.7) else dark)
+    if rng is not None and rng.random() < 0.4:                 # chimney
+        cv.rect(x + 2, base - h - max(3, w // 3) - 1, 2, 4, "slate1")
+    cv.rect(x, base - 1, w, 1, "slate1")
 
 
 def town(cv, rng, x0, x1, base, hmin=8, hmax=20, walls=("taupe", "grey1", "mauve", "grey2"), roofs=("maroon", "rust", "umber")):
     x = x0
     while x < x1:
         w = int(rng.integers(8, 16))
-        house(cv, x, base, w, int(rng.integers(hmin, hmax)), walls[int(rng.integers(len(walls)))],
+        house(cv, x, base, w, int(rng.integers(hmin, hmax)) + (8 if rng.random() < 0.3 else 0), walls[int(rng.integers(len(walls)))],
               roofs[int(rng.integers(len(roofs)))], rng=rng)
         x += w + int(rng.integers(0, 3))
 

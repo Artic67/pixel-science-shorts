@@ -12,7 +12,7 @@ PARAMS = {
     "tod": ("dusk", "time of day: dusk, night, dawn, day, storm"),
     "subject": ("tower", "what the scene is about: tower, clock, lighthouse, sun, moon"),
     "sun": (True, "draw the Sun"),
-    "sun_x": (196, "Sun centre x (animatable)"),
+    "sun_x": (176, "Sun centre x (animatable)"),
     "sun_y": (262, "Sun centre y; the horizon is at 300 (animatable)"),
     "moon": (False, "draw the Moon"),
     "moon_x": (70, "Moon centre x (animatable)"),
@@ -21,7 +21,7 @@ PARAMS = {
     "tower_h": (150, "height of the tall tower in px, 0 for none"),
     "clock_rate": (0.05, "clock tower: minute-hand turns per second (animatable)"),
     "lighthouse": (True, "lighthouse on an islet with a pulsing lamp"),
-    "boats": (3, "number of boats, 0 to 4"),
+    "boats": (4, "number of boats, 0 to 4"),
     "stars": (0.6, "star density 0..1"),
     "glow": (0.7, "strength of the Sun or Moon glow (animatable)"),
 }
@@ -46,7 +46,7 @@ def build(sc):
     subject = P("subject")
     tower_x, tower_h = 118, int(P("tower_h"))
     clock_x, clock_h = 58, 96
-    lh_x = 214
+    lh_x = 232
 
     sc.layer("sky", lambda cv, t: props.sky(cv, tod, -48, HORIZON + 2), depth=0.0)
     sc.kind("sky gradient")
@@ -58,8 +58,9 @@ def build(sc):
     def sun_moon(cv, t):
         if P("sun"):
             x, y = P("sun_x", t), P("sun_y", t)
-            cv.ellipse(x, y, 16, 16, "gold")
-            cv.ellipse(x, y, 12, 12, "cream1")
+            cv.ellipse(x, y, 24, 24, pal.mix("orange", "gold", 0.5))      # two-step halo, dithered by the engine
+            cv.ellipse(x, y, 19, 19, "gold")
+            cv.ellipse(x, y, 13, 13, "cream1")
         if P("moon"):
             x, y, r = P("moon_x", t), P("moon_y", t), P("moon_r")
             cv.ellipse(x, y, r, r, "cream0")
@@ -84,7 +85,8 @@ def build(sc):
             props.cloud_bank(cv, sc.rng(seed), y0, y1, n, tones[:3])
         return draw
     sc.layer("clouds_far", clouds("c1", 7, 150, 262), depth=0.1, drift=(1.2, 0))
-    sc.layer("clouds_near", clouds("c2", 4, 96, 190), depth=0.16, drift=(2.4, 0))
+    sc.layer("clouds_near", clouds("c2", 5, 100, 190), depth=0.16, drift=(2.4, 0))
+    sc.layer("clouds_high", clouds("c3", 3, 24, 96), depth=0.07, drift=(0.7, 0))
     sc.kind("cloud")
     sc.secondary("cloud drift")
 
@@ -186,11 +188,11 @@ def build(sc):
         sc.kind("lighthouse", "rock")
         sc.secondary("lighthouse pulse")
 
-    sc.reflect(HORIZON + 2, depth=1.0, strength=0.62, tint=tones[5],
-               glint="gold" if tod in ("dusk", "dawn") else "cream1", glints=70)
+    sc.reflect(HORIZON + 2, depth=1.0, strength=0.62, tint=tones[5], wave=2.3,
+               glint="gold" if tod in ("dusk", "dawn") else "cream1", glints=120)
 
     nb = int(P("boats"))
-    spots = [(170, 322, "sail"), (64, 338, "tug"), (232, 372, "sail"), (120, 404, "tug")][:nb]
+    spots = [(170, 322, "sail"), (64, 338, "tug"), (226, 376, "sail"), (124, 410, "tug")][:nb]
 
     def boats(cv, t):
         for i, (x, y, kind) in enumerate(spots):
@@ -208,8 +210,8 @@ def build(sc):
     sc.secondary("boat bob")
 
     def birds(cv, t):
-        for i in range(4):
-            x = (40 + i * 23 + t * 14) % 360 - 40
+        for i in range(7):
+            x = (40 + i * 37 + t * 18) % 360 - 40
             y = 150 + i * 9 + 5 * math.sin(t * 0.8 + i)
             props.bird(cv, x, y, math.sin(t * 9 + i * 1.3), "ink" if not dark else "slate3")
     sc.layer("birds", birds, depth=0.5, static=False, twos=True)
@@ -219,11 +221,16 @@ def build(sc):
     def fore(cv, t):
         props.rock(cv, -50, 500, 92, 46, "slate0", "slate2", "ink")
         props.rock(cv, 236, 500, 96, 34, "slate0", "slate2", "ink")
-        for x in (14, 23, 258):
-            cv.rect(x, 440, 3, 50, "soot")
-            cv.rect(x, 440, 1, 50, "umber")
+        cv.rect(-48, 452, 96, 5, "brown")                       # a pier deck with posts, lower left
+        cv.rect(-48, 452, 96, 1, "tan")
+        for x in range(-40, 48, 14):
+            cv.rect(x, 457, 3, 40, "soot")
+            cv.rect(x, 457, 1, 40, "umber")
+        cv.rect(40, 440, 3, 14, "soot")
+        cv.rect(39, 438, 5, 3, "gold")
     sc.layer("foreground", fore, depth=1.3)
-    sc.kind("foreground rock", "pile")
+    sc.kind("foreground rock", "pier", "pier lamp")
+    sc.light((41, 439), 22, "gold", 0.7, depth=1.3, flicker=0.1)
 
     sc.particles("motes", (60, 190, 240, 110), 26, vel=(3, -4), life=6.0,
                  colors=("gold", "cream1", "gold") if tod in ("dusk", "dawn") else ("blue1", "cream1"),

@@ -54,11 +54,11 @@ def test_track_and_twos():
 
 
 def test_fonts_have_tabular_digits_and_integer_metrics():
-    for name in ("caption16", "label8"):
+    for name in ("label8",):
         f = font(name)
         assert len({f.glyph(d)[0] for d in "0123456789"}) == 1
         assert f.width("111") == f.width("888")
-    assert font("caption16").cap_height == 10
+    assert font("label8").cap_height * preset()["caption"]["scale"] == 10
     assert caps("10 µm") == "10 µM"
 
 

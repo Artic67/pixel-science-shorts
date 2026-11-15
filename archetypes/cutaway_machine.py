@@ -42,8 +42,11 @@ def build(sc):
         cv.rect(-48, FLOOR - 62, cv.w, 2, "slate3")
         for x in range(-48, 320, 16):
             cv.rect(x, FLOOR - 58, 1, 56, "slate1")
-        cv.rect(-48, 30, cv.w, 8, "ochre")
-        cv.rect(-48, 30, cv.w, 1, "gold")
+        cv.rect(-48, -48, cv.w, 78, "maroon")                   # the wall darkens toward the ceiling, behind the caption
+        for y in range(-48, 30, 7):
+            cv.rect(-48, y, cv.w, 1, "umber")
+        cv.rect(-48, 30, cv.w, 8, "brown")
+        cv.rect(-48, 30, cv.w, 1, "ochre")
         cv.rect(-48, 38, cv.w, 2, "umber")
         # window
         wx, wy, ww, wh = 176, 120, 70, 84
@@ -117,6 +120,13 @@ def build(sc):
             cv.rect(x, BENCH + 10, 8, FLOOR - BENCH - 6, "brown")
             cv.rect(x, BENCH + 10, 2, FLOOR - BENCH - 6, "ochre")
         cv.rect(48, BENCH + 26, 174, 3, "umber")
+        for cx_, cw, ch_, col in ((2, 30, 26, "ochre"), (238, 34, 30, "brown"), (212, 22, 18, "ochre")):   # crates on the floor
+            cv.rect(cx_, FLOOR - ch_ + 16, cw, ch_, col)
+            cv.frame(cx_, FLOOR - ch_ + 16, cw, ch_, "umber")
+            cv.line([(cx_, FLOOR - ch_ + 16), (cx_ + cw - 1, FLOOR + 15)], "umber")
+            cv.rect(cx_, FLOOR - ch_ + 16, cw, 1, "tan")
+        for y in range(FLOOR + 6, 530, 14):                      # worn light streaks on the boards
+            cv.rect(60 + (y * 7) % 90, y, 26, 1, "slate2")
         cv.rect(60, BENCH + 12, 22, 14, "red")                   # toolbox under the bench
         cv.rect(60, BENCH + 12, 22, 2, "salmon")
         cv.rect(190, BENCH + 14, 18, 12, "slate3")
@@ -128,7 +138,7 @@ def build(sc):
     sc.anchor("lamp", lamp_at)
     sc.layer("lamp", lambda cv, t: props.lamp(cv, lamp_at[0], lamp_at[1] - 6, 26), depth=1.0)
     sc.shaft((135, 88), (135, 400), 26, 230, "gold", 0.16, depth=1.0)
-    sc.light(lamp_at, 150, "gold", 1.0, flicker=0.05, gate=lambda t: P("lamp", t))
+    sc.light((lamp_at[0], lamp_at[1] + 60), 150, "gold", 1.0, flicker=0.05, gate=lambda t: P("lamp", t))
     sc.kind("lamp")
     sc.secondary("lamp flicker")
 
@@ -153,7 +163,7 @@ def build(sc):
         cv.rect(262, 452, 60, 2, "slate2")
     sc.layer("near", near, depth=1.3)
     sc.kind("crate")
-    sc.vignette(0.14, "ink")
+    sc.vignette(0.22, "soot")
 
 
 def _clock(sc, ts):
@@ -206,6 +216,8 @@ def _clock(sc, ts):
             cv.px(x + 4, yy, "brown")
             cv.px(x + w - 5, yy, "brown")
         cv.rect(x + 2, y + h - 3, w - 4, 3, "brown")
+        cv.rect(x - 10, y + h - 6, w + 20, 6, "brown")             # plinth: the clock stands on the bench
+        cv.rect(x - 10, y + h - 6, w + 20, 1, "tan")
     sc.layer("clock_case", body, depth=1.0)
 
     def works(cv, t):
@@ -215,14 +227,15 @@ def _clock(sc, ts):
         # dial with hands (cut away on the left half so the train shows)
         dx, dy = cx, top + 34
         cv.ellipse(dx, dy, 27, 27, "cream0", outline="ochre")
-        cv.poly([(dx - 28, dy - 28), (dx - 4, dy - 28), (dx - 12, dy + 28), (dx - 28, dy + 28)], "slate2")
-        props.gear(cv, dx - 17, dy - 8, 8, -tick_ang * 0.5, 8, "ochre", "umber", "brown")
-        props.gear(cv, dx - 13, dy + 13, 6, tick_ang * 0.9, 6, "tan", "umber", "brown")
+        cv.ellipse(dx, dy, 24, 24, None, outline="tan")
         for k in range(12):
             h = k * math.pi / 6
-            if math.sin(h) > -0.2:
-                cv.px(dx + math.sin(h) * 23, dy - math.cos(h) * 23, "soot")
-                cv.px(dx + math.sin(h) * 22, dy - math.cos(h) * 22, "soot")
+            cv.px(dx + math.sin(h) * 22, dy - math.cos(h) * 22, "soot")
+            cv.px(dx + math.sin(h) * 21, dy - math.cos(h) * 21, "soot")
+        # a round window cut into the dial shows the wheels behind it
+        cv.ellipse(dx - 11, dy + 9, 9, 9, "slate1", outline="umber")
+        props.gear(cv, dx - 13, dy + 7, 5, -tick_ang * 0.5, 6, "ochre", "umber", "brown")
+        props.gear(cv, dx - 8, dy + 13, 3, tick_ang * 0.9, 5, "tan", "umber", "brown")
         m = n * (2 * math.pi / 60)
         cv.line([(dx, dy), (dx + math.sin(m / 12 + 1.0) * 13, dy - math.cos(m / 12 + 1.0) * 13)], "soot", 2)
         cv.line([(dx, dy), (dx + math.sin(m) * 21, dy - math.cos(m) * 21)], "red", 1)

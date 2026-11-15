@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Bake a TTF pixel font into a JSON glyph atlas at its native pixel size (run once per font; needs Pillow).
 
-  python scripts/bake_font.py assets/fonts/PixelifySans.ttf 16 assets/fonts/caption16.json
   python scripts/bake_font.py assets/fonts/Silkscreen-Regular.ttf 8 assets/fonts/label8.json
 
 The engine reads only the atlas, so rendering never depends on the FreeType build of the machine.

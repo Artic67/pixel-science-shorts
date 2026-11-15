@@ -277,8 +277,10 @@ class Scene:
                                         (bx + nx * wb, by + ny * wb), (bx - nx * wb, by - ny * wb)], fill=255)
             m = np.asarray(im) > 0
             along = np.clip(((sc._xx - ax) * dx + (sc._yy - ay) * dy) / (ln * ln), 0, 1)
+            across = np.abs((sc._xx - ax) * nx + (sc._yy - ay) * ny) / np.maximum(1.0, wa + (wb - wa) * along)
+            soft = np.clip(1 - across ** 3, 0, 1)             # edges fall off, so the dither feathers them
             k = intensity * (1 + 0.12 * smooth_noise(on_twos(t), seed))
-            frame[m] += ((1 - 0.65 * along[m]) * k)[:, None] * col
+            frame[m] += ((1 - 0.85 * along[m]) * soft[m] * k)[:, None] * col
         self.fx("shaft", fn)
 
     def vignette(self, strength=0.18, color="indigo"):
@@ -416,8 +418,8 @@ class Scene:
                     tx, ty = snap(px0 + n.get("dx", 18)), snap(py0 + n.get("dy", -18))
                 scl = int(n.get("size", 1))
                 w = fnt.width(text) * scl
-                tx = max(4, min(self.W - w - 4, tx))
-                ty = max(100, min(self.H - 12, ty))
+                tx = max(10, min(self.W - w - 10, tx))
+                ty = max(100, min(self.H - 14, ty))
                 ex = tx - 3 if tx > sx else tx + w + 2
                 ey = ty + (fnt.cap_height * scl) // 2
                 mx, my = snap(lerp(sx, ex, grow)), snap(lerp(sy, ey, grow))

@@ -19,7 +19,7 @@ PARAMS = {
     "time_scale": (1.0, "simulated seconds per film second; a tag shows it when it is not 1"),
     "swing_px": (62, "pendulum: half-width of the drawn swing in px"),
     "globe_spin": (0.6, "globe: radians per second (animatable)"),
-    "people": (1, "figures by the dais for scale, 0 to 2"),
+    "people": (0, "figures by the dais, 0 to 2. The pendulum is drawn hall-sized whatever length_m says, so add figures only for a long pendulum (10 m or more)"),
     "shafts": (0.26, "light shaft strength (animatable)"),
     "lamp": (0.4, "warm glow on the subject (animatable)"),
 }
@@ -94,8 +94,32 @@ def build(sc):
             cv.rect(wx - w // 2 - 6, wy + h + 3, w + 12, 1, "cream0")
         cv.rect(-48, FLOOR_Y - 12, cv.w, 12, "slate1" if moon else "maroon")
         cv.rect(-48, FLOOR_Y - 12, cv.w, 1, "grey1" if moon else "taupe")
+        for px_ in (90, 180):                                   # pilasters between the windows, with lamps
+            cv.rect(px_ - 5, 44, 10, FLOOR_Y - 56, "slate3" if moon else "taupe")
+            cv.rect(px_ + 3, 44, 2, FLOOR_Y - 56, "grey1" if moon else "tan")
+            cv.rect(px_ - 7, 40, 14, 5, "grey1" if moon else "tan")
+            cv.rect(px_ - 3, 150, 6, 9, "slate1")
+            cv.rect(px_ - 2, 152, 4, 5, "sky" if moon else "gold")
+        for bx_ in (26, 116, 206):                              # benches along the wall
+            cv.rect(bx_, FLOOR_Y - 24, 38, 4, "grey0" if moon else "ochre")
+            cv.rect(bx_, FLOOR_Y - 24, 38, 1, "grey3" if moon else "tan")
+            cv.rect(bx_ + 3, FLOOR_Y - 20, 3, 8, "slate1" if moon else "brown")
+            cv.rect(bx_ + 32, FLOOR_Y - 20, 3, 8, "slate1" if moon else "brown")
     sc.layer("back_wall", back, depth=0.6)
-    sc.kind("wall block", "window", "mullion", "sill", "skirting")
+    sc.kind("wall block", "window", "mullion", "sill", "skirting", "pilaster", "wall lamp", "bench")
+
+    def ropes(cv, t):                                           # stanchions and rope around the dais, mid depth
+        for sx_ in (38, 232):
+            cv.rect(sx_, 330, 3, 26, "ochre")
+            cv.rect(sx_ - 1, 327, 5, 4, "gold")
+            cv.rect(sx_ - 3, 355, 9, 3, "slate1")
+        for k in range(12):
+            cv.px(41 + k * 3, 336 + round(5 * math.sin(k / 11 * math.pi)), "red")
+            cv.px(232 - k * 3, 336 + round(5 * math.sin(k / 11 * math.pi)), "red")
+    sc.layer("stanchions", ropes, depth=0.92)
+    sc.kind("stanchion", "rope")
+    for px_ in (90, 180):
+        sc.light((px_, 154), 26, "sky" if moon else "gold", 0.45, depth=0.6, flicker=0.08, seed=px_)
     if moon:
         def earth(cv, t):
             props.sphere(cv, 135, 108, 15, spin=t * 0.25, seed=11, light=(-0.6, -0.3))
@@ -146,7 +170,7 @@ def build(sc):
 
     for i, (wx, wy) in enumerate(wins):
         dx = (wx - 135) * 0.5 + 34
-        sc.shaft((wx, wy + 30), (wx + dx, 400), 30, 84, "gold" if not moon else "blue1", 1.0, depth=0.8, seed=i)
+        sc.shaft((wx, wy + 30), (wx + dx, 330), 30, 76, "gold" if not moon else "blue1", 1.0, depth=0.8, seed=i)
         fn = sc.items[-1]["fn"]
         sc.items[-1]["fn"] = (lambda frame, t, s, fn=fn: _scaled(fn, frame, t, s, P("shafts", t)))
     sc.particles("dust", (10, 90, 260, 300), 46, vel=(2.5, 3.5), life=7.0,

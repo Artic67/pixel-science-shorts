@@ -69,7 +69,7 @@ def test_archetype_doc_is_current():
 def test_required_layout():
     for rel in ("SKILL.md", "AGENTS.md", "README.md", "LICENSE", "NOTICE", ".gitignore", "requirements.txt", "formats/preset.json",
                 "references/qc.md", "references/style_bible.json", "templates/film.json", "examples", "archetypes", "scripts/psci.py",
-                ".github/workflows/ci.yml", "assets/fonts/OFL-PixelifySans.txt", "assets/fonts/OFL-Silkscreen.txt", "docs/audit.md"):
+                ".github/workflows/ci.yml", "assets/fonts/OFL-Silkscreen.txt", "docs/audit.md"):
         assert (ROOT / rel).exists(), rel
     gi = (ROOT / ".gitignore").read_text(encoding="utf-8")
     for needle in ("refs/bsl", "keys.env", "films/", ".venv/"):

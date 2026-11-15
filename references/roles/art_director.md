@@ -19,8 +19,8 @@ group of lines, with which params, and which labels point at what. You do not wr
   the mechanism (pendulum, falling drop, orbit, crank). Put the facts' values into its params
   (`g`, `length_m`, `terminal_ms`, `period_days`), so the simulated numbers are the sourced numbers.
 - **Compare by repeating.** For "here versus there", use the same archetype twice with one param changed.
-- **First and last scene use the same archetype** (the loop seam gate needs it). The last scene may
-  change the camera or one param.
+- **First and last scene use the same archetype, params and camera setup** (the loop seam gate compares
+  the last frame with the first). The last scene may add a label.
 - Use at least 4 different archetypes in a film. Never the same archetype three scenes in a row.
 - One subject per scene. The subject must stay clear of the caption rows (top 96 px of 480).
 

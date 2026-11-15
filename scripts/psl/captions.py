@@ -9,7 +9,17 @@ from . import preset
 from .font import caps, font
 
 _CACHE = {}
-TRACK = 1          # extra pixel between letters, as measured on the references
+TRACK = 0          # extra pixels between letters (the face already spaces its caps)
+
+
+def _w(fnt, text, cfg):
+    return fnt.width(text, TRACK) * int(cfg.get("scale", 1))
+
+
+def _mask(fnt, word, cfg):
+    m = fnt.mask(word, TRACK)[:fnt.cap_height + 2]
+    k = int(cfg.get("scale", 1))
+    return np.repeat(np.repeat(m, k, 0), k, 1) if k > 1 else m
 
 
 def parse(text):
@@ -27,13 +37,13 @@ def layout(text, cfg=None):
     cfg = cfg or preset()["caption"]
     fnt = font(cfg["font"])
     words = parse(text)
-    full = fnt.width(" ".join(w for w, _ in words), TRACK)
+    full = _w(fnt, " ".join(w for w, _ in words), cfg)
     if full <= cfg["max_width"]:
         return [words]
     best = None
     for cut in range(1, len(words)):                       # balanced two-line break
-        a = fnt.width(" ".join(w for w, _ in words[:cut]), TRACK)
-        b = fnt.width(" ".join(w for w, _ in words[cut:]), TRACK)
+        a = _w(fnt, " ".join(w for w, _ in words[:cut]), cfg)
+        b = _w(fnt, " ".join(w for w, _ in words[cut:]), cfg)
         if a <= cfg["max_width"] and b <= cfg["max_width"]:
             score = abs(a - b)
             if best is None or score < best[0]:
@@ -47,7 +57,7 @@ def render(text, pal, cfg=None, size=(270, 480), hide_numbers=False):
     """-> dict(band=(y0, y1), ink=bool mask, amber=bool mask, rim=bool mask, boxes=[line bboxes]); cached.
     hide_numbers leaves highlighted numbers undrawn (same layout), for the moment before they are spoken."""
     cfg = cfg or preset()["caption"]
-    key = (text, size, cfg["band_alpha"], cfg["top_y"], cfg.get("band_pad_y"), hide_numbers)
+    key = (text, size, cfg["band_alpha"], cfg["top_y"], cfg.get("band_pad_y"), cfg.get("scale", 1), cfg["font"], hide_numbers)
     if key in _CACHE:
         return _CACHE[key]
     W, H = size
@@ -58,25 +68,27 @@ def render(text, pal, cfg=None, size=(270, 480), hide_numbers=False):
     boxes = []
     for li, words in enumerate(lines):
         y = cfg["top_y"] + li * cfg["line_pitch"]
-        total = fnt.width(" ".join(w for w, _ in words), TRACK)
+        total = _w(fnt, " ".join(w for w, _ in words), cfg)
         x = (W - total) // 2
         x0 = x
         for w, hi in words:
-            m = fnt.mask(w, TRACK)
+            m = _mask(fnt, w, cfg)
             h, ww = m.shape
             if not (hide_numbers and hi and any(ch.isdigit() for ch in w)):
                 (amber if hi else ink)[y:y + h, x:x + ww] |= m
-            x += ww + fnt.space + 2 * TRACK
-        boxes.append((x0, y, x0 + total, y + fnt.cap_height))
+            x += ww + (fnt.space + 2 * TRACK) * int(cfg.get("scale", 1))
+        boxes.append((x0, y, x0 + total, y + fnt.cap_height * int(cfg.get("scale", 1))))
     both = ink | amber
-    rim = np.zeros_like(both)                               # 1 px dark outline plus a drop shadow below
-    for dy in (-1, 0, 1):
-        for dx in (-1, 0, 1):
-            rim |= np.roll(np.roll(both, dy, 0), dx, 1)
-    rim |= np.roll(both, 2, 0)
+    rim = np.zeros_like(both)                               # dark outline one font pixel wide, plus a drop shadow
+    k = int(cfg.get("scale", 1))
+    for dy in range(-k, k + 1):
+        for dx in range(-k, k + 1):
+            if abs(dy) + abs(dx) <= k + 1:
+                rim |= np.roll(np.roll(both, dy, 0), dx, 1)
+    rim |= np.roll(both, k + 1, 0)
     rim &= ~both
     y0 = max(0, cfg["top_y"] - cfg["band_pad_y"])
-    y1 = min(H, cfg["top_y"] + (len(lines) - 1) * cfg["line_pitch"] + fnt.cap_height + cfg["band_pad_y"] + 1)
+    y1 = min(H, cfg["top_y"] + (len(lines) - 1) * cfg["line_pitch"] + fnt.cap_height * int(cfg.get("scale", 1)) + cfg["band_pad_y"] + 1)
     out = {"band": (y0, y1), "ink": ink, "amber": amber, "rim": rim, "boxes": boxes, "lines": len(lines)}
     _CACHE[key] = out
     return out

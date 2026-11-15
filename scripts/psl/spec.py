@@ -195,7 +195,10 @@ def resolve(film, voice=None, fps=24, wpm=165.0):
                     f = _number_fraction(v, num)
                     if f is not None:
                         spoken.append((num, a + (b - a) * f))
-                start = max(start, 0.0 if not caps else caps[-1]["t"] + 0.5)
+                j = items.index(c)
+                if j > 0 and "at" not in c:                  # a later part arrives with its number, or evenly spaced
+                    start = spoken[0][1] - 0.25 if spoken else t0 + (t1 - t0) * j / len(items)
+                start = max(start, 0.0 if not caps else caps[-1]["t"] + 0.8)
                 reveal = start
                 if spoken and spoken[0][1] - start > 0.4:
                     reveal = spoken[0][1] - 0.25             # the caption is up; its number lands as it is said

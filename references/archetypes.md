@@ -69,7 +69,7 @@ Values: `clock_turns`
 | `tod` | `"dusk"` | time of day: dusk, night, dawn, day, storm |
 | `subject` | `"tower"` | what the scene is about: tower, clock, lighthouse, sun, moon |
 | `sun` | `true` | draw the Sun |
-| `sun_x` | `196` | Sun centre x (animatable) |
+| `sun_x` | `176` | Sun centre x (animatable) |
 | `sun_y` | `262` | Sun centre y; the horizon is at 300 (animatable) |
 | `moon` | `false` | draw the Moon |
 | `moon_x` | `70` | Moon centre x (animatable) |
@@ -78,7 +78,7 @@ Values: `clock_turns`
 | `tower_h` | `150` | height of the tall tower in px, 0 for none |
 | `clock_rate` | `0.05` | clock tower: minute-hand turns per second (animatable) |
 | `lighthouse` | `true` | lighthouse on an islet with a pulsing lamp |
-| `boats` | `3` | number of boats, 0 to 4 |
+| `boats` | `4` | number of boats, 0 to 4 |
 | `stars` | `0.6` | star density 0..1 |
 | `glow` | `0.7` | strength of the Sun or Moon glow (animatable) |
 
@@ -124,7 +124,7 @@ Values: `angle_deg`, `period_s`, `swings`, `elapsed_s`, `g`
 | `time_scale` | `1.0` | simulated seconds per film second; a tag shows it when it is not 1 |
 | `swing_px` | `62` | pendulum: half-width of the drawn swing in px |
 | `globe_spin` | `0.6` | globe: radians per second (animatable) |
-| `people` | `1` | figures by the dais for scale, 0 to 2 |
+| `people` | `0` | figures by the dais, 0 to 2. The pendulum is drawn hall-sized whatever length_m says, so add figures only for a long pendulum (10 m or more) |
 | `shafts` | `0.26` | light shaft strength (animatable) |
 | `lamp` | `0.4` | warm glow on the subject (animatable) |
 

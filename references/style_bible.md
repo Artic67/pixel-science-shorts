@@ -29,8 +29,8 @@ screenshots are style inspiration only and are never copied or shipped.
 ## Caption
 
 - Top anchored, centred, 1 to 2 lines, ALL CAPS, white with the key word or number in amber.
-- Cap height 0.0373 of frame width: 10.1 px at 270 wide, so the 16 px
-  face (10 px caps) at scale 1.
+- Cap height 0.0373 of frame width: 10.1 px at 270 wide, so the 8 px
+  face (5 px caps) at scale 2.
 - Line pitch 0.0742 of width (20 px). First line starts near 0.12 of the height.
 - White (246, 245, 248), amber (237, 177, 89).
 - Band: thin dark translucent strip behind the text only. Measured alpha per reference: [0.305, 0.117, 0.537]
