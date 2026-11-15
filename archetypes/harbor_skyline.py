@@ -45,7 +45,7 @@ def build(sc):
     rng = sc.rng("town")
     subject = P("subject")
     tower_x, tower_h = 118, int(P("tower_h"))
-    clock_x, clock_h = 58, 96
+    clock_x, clock_h = 58, 104
     lh_x = 232
 
     sc.layer("sky", lambda cv, t: props.sky(cv, tod, -48, HORIZON + 2), depth=0.0)
@@ -124,8 +124,8 @@ def build(sc):
     def city(cv, t):
         cv.rect(-48, HORIZON - 4, cv.w, 6, "slate1")
         cv.rect(-48, HORIZON - 4, cv.w, 1, "taupe")
-        props.town(cv, rng, -44, 40, HORIZON - 4)
-        props.town(cv, rng, 76, 112, HORIZON - 4, 12, 26)
+        props.town(cv, rng, -44, 38, HORIZON - 4)
+        props.town(cv, rng, 80, 112, HORIZON - 4, 12, 26)
         props.town(cv, rng, 140, 196, HORIZON - 4)
         props.town(cv, rng, 236, 316, HORIZON - 4, 8, 16)
         for x in range(-44, 318, 23):
@@ -134,14 +134,17 @@ def build(sc):
             props.tower(cv, tower_x, HORIZON - 4, 22, tower_h, body="violet1" if dark else "blue0",
                         edge="orange" if tod in ("dusk", "dawn") else "cream0", rng=rng)
         if subject == "clock":
-            cv.rect(clock_x - 9, HORIZON - 4 - clock_h, 18, clock_h, "taupe")
-            cv.rect(clock_x + 7, HORIZON - 4 - clock_h, 2, clock_h, "tan")
-            cv.rect(clock_x - 9, HORIZON - 4 - clock_h, 1, clock_h, "mauve")
+            cv.rect(clock_x - 14, HORIZON - 4 - clock_h, 28, clock_h, "taupe")
+            cv.rect(clock_x + 11, HORIZON - 4 - clock_h, 3, clock_h, "tan")
+            cv.rect(clock_x - 14, HORIZON - 4 - clock_h, 2, clock_h, "mauve")
+            cv.rect(clock_x - 16, HORIZON - 4 - clock_h + 30, 32, 2, "tan")
+            for yy in range(HORIZON - clock_h + 40, HORIZON - 12, 6):
+                cv.rect(clock_x - 12, yy, 24, 1, "mauve")
             for yy in range(HORIZON - clock_h + 26, HORIZON - 10, 9):
                 cv.rect(clock_x - 2, yy, 3, 5, "gold" if (yy // 9) % 2 else "slate1")
-            cv.poly([(clock_x - 11, HORIZON - 4 - clock_h), (clock_x + 10, HORIZON - 4 - clock_h),
-                     (clock_x, HORIZON - 26 - clock_h)], "maroon")
-            cv.line([(clock_x, HORIZON - 26 - clock_h), (clock_x + 10, HORIZON - 4 - clock_h)], "salmon")
+            cv.poly([(clock_x - 16, HORIZON - 4 - clock_h), (clock_x + 15, HORIZON - 4 - clock_h),
+                     (clock_x, HORIZON - 30 - clock_h)], "maroon")
+            cv.line([(clock_x, HORIZON - 30 - clock_h), (clock_x + 15, HORIZON - 4 - clock_h)], "salmon")
         if P("lighthouse"):
             props.rock(cv, lh_x - 20, HORIZON + 1, 44, 12)
             props.lighthouse(cv, lh_x, HORIZON - 9)
@@ -149,7 +152,7 @@ def build(sc):
     sc.kind("house", "roof", "lit window", "quay", "tower")
     sc.anchor("tower_top", (tower_x + 11, HORIZON - 4 - tower_h), 0.7)
     sc.anchor("horizon", (135, HORIZON), 1.0)
-    cy = HORIZON - 4 - clock_h + 13
+    cy = HORIZON - 4 - clock_h + 15
     sc.anchor("clock", (clock_x, cy), 0.7)
     sc.anchor("lighthouse", (lh_x, HORIZON - 9 - 39), 0.7)
 
@@ -161,13 +164,14 @@ def build(sc):
         sc.value("clock_turns", turns)
 
         def clock(cv, t):
-            cv.ellipse(clock_x, cy, 8, 8, "cream1", outline="soot")
+            cv.ellipse(clock_x, cy, 12, 12, "ochre")
+            cv.ellipse(clock_x, cy, 11, 11, "cream1", outline="soot")
             for k in range(12):
                 a = k * math.pi / 6
-                cv.px(clock_x + math.sin(a) * 6.4, cy - math.cos(a) * 6.4, "slate1")
+                cv.px(clock_x + math.sin(a) * 9, cy - math.cos(a) * 9, "slate1")
             m = turns(t) * 2 * math.pi
-            cv.line([(clock_x, cy), (clock_x + math.sin(m / 12) * 3.5, cy - math.cos(m / 12) * 3.5)], "soot", 1)
-            cv.line([(clock_x, cy), (clock_x + math.sin(m) * 6, cy - math.cos(m) * 6)], "red", 1)
+            cv.line([(clock_x, cy), (clock_x + math.sin(m / 12) * 5, cy - math.cos(m / 12) * 5)], "soot", 2)
+            cv.line([(clock_x, cy), (clock_x + math.sin(m) * 9, cy - math.cos(m) * 9)], "red", 1)
             cv.px(clock_x, cy, "ink")
         sc.layer("clock_face", clock, depth=0.7, static=False, twos=True)
         sc.kind("clock face", "clock hand")
@@ -238,7 +242,7 @@ def build(sc):
     sc.vignette(0.08, "indigo")
 
     boxes = {"tower": (tower_x, HORIZON - 4 - tower_h, tower_x + 22, HORIZON - 4),
-             "clock": (clock_x - 10, HORIZON - 26 - clock_h, clock_x + 10, HORIZON - 4),
+             "clock": (clock_x - 15, HORIZON - 30 - clock_h, clock_x + 15, HORIZON - 4),
              "lighthouse": (lh_x - 6, HORIZON - 54, lh_x + 6, HORIZON - 9)}
     if subject in boxes:
         b = boxes[subject]

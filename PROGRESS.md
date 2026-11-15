@@ -4,7 +4,7 @@
 |---|---|---|---|
 | 0 audit, style bible | done | `docs/audit.md`, `references/style_bible.json`, `style_bible.md` (65 lines) | none |
 | 1 schema, orchestrator, roles, cache | done | `scripts/psl/spec.py`, `scripts/psci.py`, `references/roles/`, `SKILL.md` (145 lines), cache tests pass | none |
-| 2 engine, captions, motion, 3 archetypes | partial | engine and archetype tests pass | independent reviewer scores for harbor, interior, cutaway |
+| 2 engine, captions, motion, 3 archetypes | check FAILED | engine tests pass; 3 reviewer rounds on harbor, interior, cutaway: scene averages 3.1 to 3.9, bar is 4.0 | decide: more look work or lower bar (see open issues) |
 | 3 audio chain, detectors | done | 14 audio tests pass; debug film -14.2 LUFS, detectors green | none |
 | 4 gates, reviewer loop | partial | 29 gates run; `psci.py scores` and `deliver` written | exercise the loop with a real reviewer |
 | 5 remaining archetypes | done | 8 archetypes, 26 archetype tests pass | reviewer scores (with phase 2) |
@@ -12,6 +12,9 @@
 | 7 tests, CI, README, clean clone | partial | 69 tests pass; `ci.yml`, `README.md` | clean-clone check, `examples/` film |
 
 ## Open issues
+
+- Style bar not met after 3 reviewer rounds (round 3: 3.71, 3.14, 3.29, 3.43). Repeated notes: dither stipple
+  over the whole frame from glow and vignette, captions landing on subjects, workshop scene too flat.
 
 - Subagents hit the account usage limit twice (5-hour, then weekly, reset Nov 19). Reviewer and writer
   runs depend on it.

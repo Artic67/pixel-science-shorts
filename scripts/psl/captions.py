@@ -74,7 +74,9 @@ def render(text, pal, cfg=None, size=(270, 480), hide_numbers=False):
         for w, hi in words:
             m = _mask(fnt, w, cfg)
             h, ww = m.shape
-            if not (hide_numbers and hi and any(ch.isdigit() for ch in w)):
+            if hide_numbers and hi and any(ch.isdigit() for ch in w):
+                amber[y + h - 4:y + h - 2, x:x + ww] = True    # a placeholder rule where the number will land
+            else:
                 (amber if hi else ink)[y:y + h, x:x + ww] |= m
             x += ww + (fnt.space + 2 * TRACK) * int(cfg.get("scale", 1))
         boxes.append((x0, y, x0 + total, y + fnt.cap_height * int(cfg.get("scale", 1))))

@@ -22,8 +22,8 @@ CAMERAS = {
     "wide_push": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": -10, "zoom": 1.0}, "to": {"x": 0, "y": 16, "zoom": 1.18}, "ease": "inout"}],
     "bench_pan": [{"f0": 0, "f1": 1, "from": {"x": -26, "y": 20, "zoom": 1.1}, "to": {"x": 26, "y": 20, "zoom": 1.1}, "ease": "inout"}],
     "cutaway_zoom": [{"f0": 0, "f1": 0.25, "from": {"x": 0, "y": 0, "zoom": 1.0}, "to": {"x": 0, "y": 0, "zoom": 1.0}},
-                     {"f0": 0.25, "f1": 0.6, "to": {"anchor": "subject", "zoom": 1.9}, "ease": "anticipate_overshoot"},
-                     {"f0": 0.6, "f1": 1, "to": {"anchor": "subject", "y": 8, "zoom": 2.0}, "ease": "linear"}],
+                     {"f0": 0.25, "f1": 0.6, "to": {"anchor": "subject", "y": 34, "zoom": 1.7}, "ease": "anticipate_overshoot"},
+                     {"f0": 0.6, "f1": 1, "to": {"anchor": "subject", "y": 40, "zoom": 1.8}, "ease": "linear"}],
     "hold_drift": [{"f0": 0, "f1": 1, "from": {"x": -6, "y": 14, "zoom": 1.25}, "to": {"x": 6, "y": 18, "zoom": 1.3}, "ease": "linear"}],
 }
 ANCHORS = ["subject", "bob", "escapement", "hands", "piston", "crank", "lamp", "window"]
@@ -37,7 +37,7 @@ def build(sc):
     subject = P("subject")
 
     def wall(cv, t):
-        cv.bricks(-48, -48, cv.w, FLOOR + 48 - 60, 14, 7, ("rose", "maroon", "mauve", "salmon"), "maroon", sc.rng("bricks"))
+        cv.bricks(-48, -48, cv.w, FLOOR + 48 - 60, 14, 7, ("mauve", "maroon", "rose", "slate3"), "maroon", sc.rng("bricks"))
         cv.rect(-48, FLOOR - 62, cv.w, 62, "slate2")
         cv.rect(-48, FLOOR - 62, cv.w, 2, "slate3")
         for x in range(-48, 320, 16):
@@ -105,12 +105,8 @@ def build(sc):
     sc.particles("wstars", (178, 122, 64, 40), 7, vel=(0, 0), life=5, colors=("cream1",), sway=(0, 0), depth=0.6, twinkle=0.5)
 
     def floor(cv, t):
-        cv.rect(-48, FLOOR, cv.w, 130, "slate1")
-        for y in range(FLOOR, 530, 14):
-            cv.rect(-48, y, cv.w, 1, "slate0")
-            off = 20 if (y // 14) % 2 else 0
-            for x in range(-48 + off, 320, 40):
-                cv.rect(x, y, 1, 14, "slate0")
+        from psl.canvas import perspective_floor
+        perspective_floor(cv, FLOOR - 4, 528, 135, 16, ("slate2", "slate1", "slate3"), "slate1", angle=0.0, cam_h=70)
         cv.rect(-48, FLOOR, cv.w, 2, "slate2")
         # bench
         cv.rect(34, BENCH, 202, 8, "ochre")
@@ -125,14 +121,13 @@ def build(sc):
             cv.frame(cx_, FLOOR - ch_ + 16, cw, ch_, "umber")
             cv.line([(cx_, FLOOR - ch_ + 16), (cx_ + cw - 1, FLOOR + 15)], "umber")
             cv.rect(cx_, FLOOR - ch_ + 16, cw, 1, "tan")
-        for y in range(FLOOR + 6, 530, 14):                      # worn light streaks on the boards
-            cv.rect(60 + (y * 7) % 90, y, 26, 1, "slate2")
         cv.rect(60, BENCH + 12, 22, 14, "red")                   # toolbox under the bench
         cv.rect(60, BENCH + 12, 22, 2, "salmon")
         cv.rect(190, BENCH + 14, 18, 12, "slate3")
         cv.ellipse(135, FLOOR + 10, 120, 9, "slate0")
     sc.layer("floor", floor, depth=1.0)
-    sc.kind("floor plank", "bench", "toolbox")
+    sc.kind("floor tile", "bench", "toolbox")
+    sc.info["perspective_floor"] = True
 
     lamp_at = (135, 86)
     sc.anchor("lamp", lamp_at)

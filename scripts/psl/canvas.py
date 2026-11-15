@@ -251,11 +251,13 @@ def perspective_floor(cv, horizon, bottom, vanish_x, tile, colors, haze, angle=0
     if accent is not None:
         dia = (np.abs(fu - 0.5) + np.abs(fv - 0.5) < 0.2) & (h % 3 == 0) & (z < 520)
         col[dia] = cv.pal.c(accent)[:3]
-    fade = np.clip((z - 190) / 520, 0, 1)[..., None] ** 0.8
+    # distance haze in 4 flat steps, each snapped to an exact palette colour: clean bands, no speckle
+    fade = np.floor(np.clip((z - 190) / 520, 0, 1) * 4) / 4
     hz = np.array(cv.pal.c(haze)[:3], np.float32)
-    exact = fade[..., 0] < 0.02
-    mixed = col * (1 - fade) + hz * fade
-    col = np.where(exact[..., None], col, mixed)
+    mixed = col * (1 - fade[..., None]) + hz * fade[..., None]
+    snapped = cv.pal.rgb[cv.pal.nearest(mixed)].astype(np.float32)
+    col = np.where((fade > 0)[..., None], snapped, col)
+    col[z > 760] = hz                                    # past this the tiles are smaller than a pixel
     r0, c0 = ys[0] + cv.oy, int(x0) + cv.ox
     a[r0:r0 + len(ys), c0:c0 + len(xs), :3] = np.clip(col, 0, 255)
     a[r0:r0 + len(ys), c0:c0 + len(xs), 3] = 255
