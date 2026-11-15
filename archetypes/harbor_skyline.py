@@ -29,7 +29,7 @@ CAMERAS = {
     "wide_push": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": 6, "zoom": 1.0}, "to": {"x": 4, "y": -6, "zoom": 1.14}, "ease": "inout"}],
     "pan_right": [{"f0": 0, "f1": 1, "from": {"x": -34, "y": 0, "zoom": 1.0}, "to": {"x": 34, "y": 0, "zoom": 1.0}, "ease": "inout"}],
     "tilt_to_water": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": -40, "zoom": 1.0}, "to": {"x": 0, "y": 36, "zoom": 1.0}, "ease": "inout"}],
-    "subject_zoom": [{"f0": 0, "f1": 0.35, "from": {"x": 0, "y": 0, "zoom": 1.0}, "to": {"x": 0, "y": 0, "zoom": 1.0}},
+    "subject_zoom": [{"f0": 0, "f1": 0.35, "from": {"x": 0, "y": 0, "zoom": 1.0}, "to": {"x": 0, "y": 2, "zoom": 1.05}, "ease": "linear"},
                      {"f0": 0.35, "f1": 1, "to": {"anchor": "subject", "y": 30, "zoom": 1.6}, "ease": "inout"}],
 }
 ANCHORS = ["subject", "sun", "moon", "tower_top", "clock", "lighthouse", "horizon"]
@@ -85,8 +85,7 @@ def build(sc):
             props.cloud_bank(cv, sc.rng(seed), y0, y1, n, tones[:3])
         return draw
     sc.layer("clouds_far", clouds("c1", 7, 150, 262), depth=0.1, drift=(1.2, 0))
-    sc.layer("clouds_near", clouds("c2", 5, 100, 190), depth=0.16, drift=(2.4, 0))
-    sc.layer("clouds_high", clouds("c3", 3, 24, 96), depth=0.07, drift=(0.7, 0))
+    sc.layer("clouds_near", clouds("c2", 5, 122, 192), depth=0.16, drift=(2.4, 0))
     sc.kind("cloud")
     sc.secondary("cloud drift")
 
@@ -240,6 +239,10 @@ def build(sc):
                  colors=("gold", "cream1", "gold") if tod in ("dusk", "dawn") else ("blue1", "cream1"),
                  sway=(3, 0.3), depth=0.6, twinkle=0.3)
     sc.vignette(0.08, "indigo")
+    sc.calm_y = 116
+    sc.lights(key="low Sun on the horizon, right of centre" if P("sun") else "Moon high in the sky",
+              rim="warm rim on the building edges that face the light",
+              practicals=["lit windows", "lighthouse lamp", "pier lamp with its pool on the deck"])
 
     boxes = {"tower": (tower_x, HORIZON - 4 - tower_h, tower_x + 22, HORIZON - 4),
              "clock": (clock_x - 15, HORIZON - 30 - clock_h, clock_x + 15, HORIZON - 4),

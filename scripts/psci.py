@@ -198,7 +198,12 @@ def cmd_build(a):
         say(f"voice: {len(reg)} lines, {made} synthesized now, engine {engine}")
     step("voice", t0)
 
-    res, tl, reg, fit_notes = fit_length(film, reg, d, a.engine, say)
+    from psl.spec import SpecError
+    try:
+        res, tl, reg, fit_notes = fit_length(film, reg, d, a.engine, say)
+    except SpecError as e:
+        say(f"BUILD STOPPED: {e}")
+        sys.exit(1)
     write_json(build / "film.resolved.json", res)
     write_json(build / "timeline.json", tl)
     write_json(build / "cues.json", {"cues": tl["cues"], "captions": tl["captions"]})

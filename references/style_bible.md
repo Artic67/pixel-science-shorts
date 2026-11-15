@@ -25,6 +25,9 @@ screenshots are style inspiration only and are never copied or shipped.
 - Gradients (sky, light shafts, shadows) are ordered checker dither between neighbouring palette colours,
   one art pixel per cell, fixed to the screen grid so it never crawls.
 - Flat sprite colours are exact palette entries without dither.
+- Measured: [0.0904, 0.0697, 0.0702] of reference pixels are isolated dither pixels,
+  dense in [0.148, 0.145, 0.152] of 30 px cells. Dither sits on gradient bands and light
+  edges, never over flat fills or the whole frame. Gate: coverage and density under the stored limits.
 
 ## Caption
 

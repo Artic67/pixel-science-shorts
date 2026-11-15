@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import lookgates as LG
 from . import preset, read_json
 from .captions import render as caption_render
 from .font import font
@@ -430,6 +431,91 @@ def g_detail(c):
                else f"flat or empty scenes (id, edge share, flat cells): {bad}", metrics=sm)
 
 
+# ---------------- look gates (lookgates.py) ----------------
+def _bible():
+    return read_json(Path(__file__).resolve().parents[2] / "references" / "style_bible.json")
+
+
+def g_dither(c):
+    """Dither only on gradient bands and light edges, within the reference range, never over the whole frame."""
+    lim = _bible()["dither"]["gate"]
+    rows, bad = [], []
+    for s in c.tl["scenes"]:
+        fr, _ = c.scenes[s["id"]]
+        worst = None
+        for k in (0.25, 0.6, 0.9):
+            r = LG.dither_report(fr[int((len(fr) - 1) * k)], lim["coverage_max"], lim["dense_max"])
+            if worst is None or r["coverage"] > worst["coverage"]:
+                worst = r
+            if not r["ok"]:
+                worst = r
+                break
+        rows.append((s["id"], worst["coverage"], worst["dense"], worst["orphan"]))
+        if not worst["ok"]:
+            bad.append(rows[-1])
+    return _ok(not bad, f"per scene (id, isolated-pixel share, dense cells, orphan dither): {rows}; limits {lim['coverage_max']}, {lim['dense_max']}, 0.25"
+               + (f"; over the limit: {bad}" if bad else ""))
+
+
+def g_caption_safe(c):
+    """Under every caption the picture is calm, and the subject is out of the caption rows."""
+    cfg = c.p["caption"]
+    starts = {s["id"]: int(round(s["t"] * c.fps)) for s in c.tl["scenes"]}
+    bad, worst = [], (0.0, 0.0)
+    for cap in c.tl["captions"]:
+        f = min(len(c.final) - 1, int(round((cap["t"] + cap["end"]) / 2 * c.fps)))
+        r = caption_render(cap["text"], c.pal, cfg, (c.final.shape[2], c.final.shape[1]))
+        _, m = c.scenes[cap["scene"]]
+        lf = min(len(m["subject"]) - 1, f - starts[cap["scene"]]) if m["subject"] else None
+        boxes = [m["subject"][lf]] if lf is not None and lf >= 0 else []
+        rep = LG.caption_zone_report(c.L(c.clean[f]), r["band"], boxes)
+        worst = (max(worst[0], rep["edge_share"]), max(worst[1], rep["luma_std"]))
+        if not rep["ok"]:
+            bad.append(f"{cap['scene']} at {cap['t']:.1f} s ('{cap['text'][:22]}'): edges {rep['edge_share']}, luma spread {rep['luma_std']}"
+                       + (", subject in the caption rows" if rep["subject_in_zone"] else ""))
+    return _ok(not bad, f"picture under the caption: worst edge share {worst[0]} (limit 0.16), worst luma spread {worst[1]} (limit 26); subject never in the caption rows"
+               if not bad else "; ".join(bad[:5]), count=len(bad))
+
+
+def g_label_layout(c):
+    """Labels never cover the subject, each other or the caption zone."""
+    problems = []
+    for sid, (_, m) in c.scenes.items():
+        for f, items in m["text_log"].items():
+            labels = [(nid, box) for nid, box, _ in items if nid != "_speed"]
+            boxes = m["parts"][int(f)] if m.get("parts") and int(f) < len(m["parts"]) else [None]
+            for subj in boxes or [None]:
+                rep = LG.label_report(labels, subj)
+                problems += [f"{sid}: {p}" for p in rep["problems"]]
+    problems = sorted(set(problems))
+    return _ok(not problems, "labels clear of subject, caption zone, frame edge and each other" if not problems else "; ".join(problems[:6]),
+               count=len(problems))
+
+
+def g_scale(c):
+    """Scale honesty: declared object sizes share one scale per plane; lengths in captions and labels match them."""
+    problems = []
+    n = 0
+    for s in c.film["scenes"]:
+        _, m = c.scenes[s["id"]]
+        texts = [cap["text"] for cap in c.tl["captions"] if cap["scene"] == s["id"]] + [a.get("text", "") for a in s.get("annotations", [])]
+        rep = LG.scale_report(m.get("sizes", []), texts)
+        n += len(m.get("sizes", []))
+        problems += [f"{s['id']}: {p}" for p in rep["problems"]]
+    return _ok(not problems, f"{n} declared sizes consistent; every length on screen matches a declared size within 5%" if not problems
+               else "; ".join(problems[:5]), count=len(problems))
+
+
+def g_light_plan(c):
+    """Every scene states its light: a key direction, a rim or backlight, and one practical light or more."""
+    bad = []
+    for sid, (_, m) in c.scenes.items():
+        lp = m.get("light_plan") or {}
+        if not (lp.get("key") and lp.get("rim") and lp.get("practicals")):
+            bad.append(sid)
+    return _ok(not bad, "every scene has a key light, a rim or backlight and a practical light" if not bad else f"scenes without a full light plan: {bad}")
+
+
 # ---------------- file ----------------
 def probe(mp4):
     p = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height,r_frame_rate,nb_frames:format=duration",
@@ -470,6 +556,8 @@ def run_all(film, tl, paths, film_dir, mp4, audio_report=None, log=print):
         "text_layout": g_text_layout(c), "tabular_numerals": g_tabular(c), "caption_coverage": g_caption_coverage(c),
         "number_sync": g_number_sync(c), "band_alpha": g_band_alpha(c), "luma": g_luma(c), "text_contrast": g_text_contrast(c),
         "scene_load": g_scene_load(c), "subject_visibility": g_subject(c), "detail_density": g_detail(c),
+        "dither_placement": g_dither(c), "caption_safe": g_caption_safe(c), "label_layout": g_label_layout(c),
+        "scale_honesty": g_scale(c), "light_plan": g_light_plan(c),
         "file": g_file(c, mp4, need_audio=audio_report is not None),
     }
     if audio_report is not None:

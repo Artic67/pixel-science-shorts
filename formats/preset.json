@@ -22,7 +22,7 @@
   },
   "caption_inks": ["white", "amber"]
  },
- "dither": {"matrix": "bayer4", "spread": 34, "anchor": "screen"},
+ "dither": {"matrix": "checker2", "spread": 30, "band": 0.86, "anchor": "screen"},
  "caption": {
   "font": "label8", "scale": 2, "top_y": 44, "line_pitch": 20, "max_lines": 2, "max_width": 246,
   "band_alpha": 0.30, "band_alpha_max": 0.35, "band_pad_y": 7, "band_color": "ink",

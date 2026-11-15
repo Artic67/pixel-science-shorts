@@ -1,7 +1,7 @@
 """Grand interior with a perspective floor, tall windows, light shafts and one subject on a round dais."""
 import math
 
-from psl import props, sims
+from psl import craft, props, sims
 from psl.canvas import perspective_floor
 
 NAME = "interior_floor"
@@ -12,7 +12,7 @@ PARAMS = {
     "setting": ("hall", "hall or moonbase"),
     "tod": ("dusk", "sky in the windows (hall): dusk, night, dawn, day"),
     "subject": ("pendulum", "pendulum, globe or none"),
-    "length_m": (1.0, "pendulum: physical length in metres"),
+    "length_m": (12.0, "pendulum: physical length in metres. The hall is drawn at 28 px per metre, so only a pendulum near 12 m is honest here; use cutaway_machine for a clock-sized one"),
     "g": (9.81, "pendulum: gravity in m/s^2 (Moon 1.62, Mars 3.71)"),
     "theta0_deg": (12.0, "pendulum: release angle in degrees"),
     "damping": (0.0, "pendulum: damping per second"),
@@ -20,13 +20,13 @@ PARAMS = {
     "swing_px": (62, "pendulum: half-width of the drawn swing in px"),
     "globe_spin": (0.6, "globe: radians per second (animatable)"),
     "people": (0, "figures by the dais, 0 to 2. The pendulum is drawn hall-sized whatever length_m says, so add figures only for a long pendulum (10 m or more)"),
-    "shafts": (0.26, "light shaft strength (animatable)"),
+    "shafts": (0.15, "light shaft strength (animatable)"),
     "lamp": (0.4, "warm glow on the subject (animatable)"),
 }
 CAMERAS = {
     "wide_push": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": -8, "zoom": 1.0}, "to": {"x": 0, "y": 10, "zoom": 1.16}, "ease": "inout"}],
     "floor_pan": [{"f0": 0, "f1": 1, "from": {"x": -30, "y": 22, "zoom": 1.08}, "to": {"x": 30, "y": 22, "zoom": 1.08}, "ease": "inout"}],
-    "subject_zoom": [{"f0": 0, "f1": 0.3, "from": {"x": 0, "y": 0, "zoom": 1.0}, "to": {"x": 0, "y": 0, "zoom": 1.0}},
+    "subject_zoom": [{"f0": 0, "f1": 0.3, "from": {"x": 0, "y": 0, "zoom": 1.0}, "to": {"x": 0, "y": 2, "zoom": 1.05}, "ease": "linear"},
                      {"f0": 0.3, "f1": 1, "to": {"x": 0, "y": 62, "zoom": 1.7}, "ease": "inout"}],
     "tilt_down": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": -40, "zoom": 1.05}, "to": {"x": 0, "y": 30, "zoom": 1.05}, "ease": "out"}],
 }
@@ -42,10 +42,12 @@ def build(sc):
     tod = "night" if moon else P("tod")
     subject = P("subject")
     wall, wall2, wall3 = ("slate2", "slate3", "slate1") if moon else ("mauve", "rose", "violet1")
-    wins = [(45, 76), (135, 64), (225, 76)]
+    wins = [(45, 122), (135, 114), (225, 122)]
 
     def back(cv, t):
-        cv.vgrad(-48, -48, cv.w, FLOOR_Y + 48, [(0, "indigo" if not moon else "slate0"), (0.35, wall3), (1, wall)])
+        cv.rect(-48, -48, cv.w, FLOOR_Y + 48, wall)
+        cv.rect(-48, -48, cv.w, 140, "violet0" if not moon else "slate1")            # the vault: dark and calm behind the caption
+        cv.rect(-48, 92, cv.w, 2, "violet1" if not moon else "slate2")
         rng = sc.rng("wall")
         if moon:
             for x in range(-48, 320, 30):
@@ -57,13 +59,8 @@ def build(sc):
             cv.rect(-48, 196, cv.w, 3, "teal")
             cv.rect(-48, 199, cv.w, 1, "sky")
         else:
-            for y in range(52, FLOOR_Y, 12):
-                off = 14 if (y // 12) % 2 else 0
-                cv.rect(-48, y, cv.w, 1, wall3)
-                for x in range(-48 - off, 320, 28):
-                    cv.rect(x, y, 1, 12, wall3)
-                    if rng.random() < 0.16:
-                        cv.rect(x + 1, y + 1, 27, 11, wall2 if rng.random() < 0.35 else "violet1")
+            # stone blocks whose tone is baked from the window light: a pool of dusk on the wall
+            craft.lit_surface(cv, -48, 92, cv.w, FLOOR_Y - 92, "plaster", (28, 12), (135, 196), 220, rng, base=1.2, gain=2.4, jitter=0.4)
         for wx, wy in wins:
             w, h = 40, FLOOR_Y - wy - 46
             if moon:
@@ -95,9 +92,8 @@ def build(sc):
         cv.rect(-48, FLOOR_Y - 12, cv.w, 12, "slate1" if moon else "maroon")
         cv.rect(-48, FLOOR_Y - 12, cv.w, 1, "grey1" if moon else "taupe")
         for px_ in (90, 180):                                   # pilasters between the windows, with lamps
-            cv.rect(px_ - 5, 44, 10, FLOOR_Y - 56, "slate3" if moon else "taupe")
-            cv.rect(px_ + 3, 44, 2, FLOOR_Y - 56, "grey1" if moon else "tan")
-            cv.rect(px_ - 7, 40, 14, 5, "grey1" if moon else "tan")
+            craft.cylinder(cv, px_ - 5, 96, 10, FLOOR_Y - 108, "iron" if moon else "plaster", light="left" if px_ < 135 else "right", base=3)
+            cv.rect(px_ - 7, 92, 14, 5, "grey1" if moon else "tan")
             cv.rect(px_ - 3, 150, 6, 9, "slate1")
             cv.rect(px_ - 2, 152, 4, 5, "sky" if moon else "gold")
         for bx_ in (26, 116, 206):                              # benches along the wall
@@ -162,6 +158,9 @@ def build(sc):
                 cv.rect(x + k, -48, 1, FLOOR_Y + 56, "slate3" if not moon else "slate1")
             cv.rect(x + 15, -48, 3, FLOOR_Y + 60, "cream0" if x < 100 else "slate1")
             cv.rect(x, -48, 2, FLOOR_Y + 60, "slate1" if x < 100 else "cream0")
+            cv.rect(x - 2, -48, 22, 146, "violet0" if not moon else "slate1")          # above the capital: dark, calm vault
+            craft.cylinder(cv, x, 98, 18, FLOOR_Y - 94, "iron" if moon else "stone", light="right" if x < 100 else "left", base=3)
+            cv.rect(x - 3, 94, 24, 5, "grey1")
             cv.rect(x - 4, FLOOR_Y + 4, 26, 9, "grey0")
             cv.rect(x - 4, FLOOR_Y + 4, 26, 1, "cream0")
             cv.rect(x - 6, FLOOR_Y + 13, 30, 4, "slate1")
@@ -170,7 +169,8 @@ def build(sc):
 
     for i, (wx, wy) in enumerate(wins):
         dx = (wx - 135) * 0.5 + 34
-        sc.shaft((wx, wy + 30), (wx + dx, 330), 30, 76, "gold" if not moon else "blue1", 1.0, depth=0.8, seed=i)
+        sc.shaft((wx, wy + 30), (wx + dx, 322), 30, 70, "gold" if not moon else "blue1", 1.0, depth=0.8, seed=i)
+        sc.light((wx + dx, 300), 54, "gold" if not moon else "blue1", 1.0, squash=0.32, depth=1.0, gate=lambda t: 0.35 * P("shafts", t) / 0.15)
         fn = sc.items[-1]["fn"]
         sc.items[-1]["fn"] = (lambda frame, t, s, fn=fn: _scaled(fn, frame, t, s, P("shafts", t)))
     sc.particles("dust", (10, 90, 260, 300), 46, vel=(2.5, 3.5), life=7.0,
@@ -200,6 +200,8 @@ def build(sc):
         if abs(ts - 1) > 1e-6:
             sc.time_scale_note = f"SPEED X{ts:g}"
         Lp = DAIS[1] - 26 - pivot[1]
+        sc.size("pendulum length", P("length_m"), Lp, "main")
+        sc.size("hall height", 12.6, Lp * 1.05, "main")
         gain = math.asin(min(0.95, P("swing_px") / Lp)) / math.radians(max(P("theta0_deg"), 0.1))
 
         def bob(t):
@@ -227,10 +229,7 @@ def build(sc):
             bx, by = bob(t)
             cv.line([pivot, (bx, by - 10)], "slate0", 1)
             cv.line([(pivot[0] + 1, pivot[1]), (bx + 1, by - 10)], "cream0", 1)
-            cv.ellipse(bx, by, 11, 11, "ochre", outline="umber")
-            cv.ellipse(bx - 1, by - 1, 9, 9, "gold")
-            cv.ellipse(bx - 4, by - 5, 2, 2, "cream1")
-            cv.arc(bx, by, 9, 9, 20, 110, "brown")
+            craft.ball(cv, bx, by, 11, "brass", base=2)
             cv.poly([(bx - 2, by + 11), (bx + 2, by + 11), (bx, by + 17)], "ochre")
             cv.rect(bx - 2, by - 13, 5, 3, "umber")
         sc.layer("pendulum", pend, depth=1.0, static=False)     # camera-rate: the mechanism itself reads smooth
@@ -272,6 +271,10 @@ def build(sc):
             cv.rect(x + (0 if flip else 27), -48, 3, 580, "slate2")
             cv.rect(x - 4, 470, 38, 60, "ink")
     sc.layer("near_columns", near, depth=1.3)
+    sc.calm_y = 92
+    sc.lights(key="dusk light through three tall windows in the back wall" if not moon else "Earthlight through the ports in the back wall",
+              rim="warm lamp glow on the subject from above",
+              practicals=["wall lamps on the pilasters", "window shafts with pools on the floor"])
     sc.kind("near column")
     sc.vignette(0.12, "indigo")
 

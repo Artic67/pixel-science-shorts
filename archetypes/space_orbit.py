@@ -48,6 +48,8 @@ C = (135, 262)
 
 
 def build(sc):
+    sc.calm_y = 150
+    sc.lights(key='sunlight from the left, off frame', rim='atmosphere glow around the central body', practicals=['the lit limb of the central body', 'bright cross stars'])
     P = sc.P
     sc.free_parallax = True
     rx = float(P("orbit_rx"))
@@ -66,6 +68,7 @@ def build(sc):
                                ("blue0", n * 0.5 + (1 - n2) * 0.5, 0.58), ("salmon", n2 * 0.75 + n * 0.25, 0.72)):
             k = np.clip((field - lo) / 0.2, 0, 1)[..., None] * 0.9
             a[..., :3] = a[..., :3] * (1 - k) + np.array(cv.pal.c(col)[:3], np.float32) * k
+        a[..., :3] = cv.pal.rgb[cv.pal.nearest(a[..., :3])]       # flat cloud shapes in exact palette colours, no stipple
         cv.set(a)
     sc.layer("nebula", nebula, depth=0.08)
     sc.kind("nebula", "space")
@@ -154,6 +157,8 @@ def build(sc):
     sc.anchor("subject", lambda t: pos(t)[:2])
     sc.anchor("center", C)
     sc.anchor("orbit_left", (C[0] - rx, C[1]))
+    sc.size("orbit radius", float(P("distance_km")) * 1000.0, rx, "orbit")
+    sc.size("bodies", 1.0, 1.0, "main", symbol=True)
     sc.anchor("orbit_right", (C[0] + rx, C[1]))
     sc.value("orbits", lambda t: sim.at(t, "orbits"))
     sc.value("days", lambda t: sim.at(t, "orbits") * float(P("period_days")))

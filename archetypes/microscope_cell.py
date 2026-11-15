@@ -24,7 +24,7 @@ PARAMS = {
 CAMERAS = {
     "push_in": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": 0, "zoom": 1.0}, "to": {"x": 0, "y": 0, "zoom": 1.3}, "ease": "inout"}],
     "drift": [{"f0": 0, "f1": 1, "from": {"x": -14, "y": -8, "zoom": 1.12}, "to": {"x": 14, "y": 8, "zoom": 1.12}, "ease": "linear"}],
-    "focus_pull": [{"f0": 0, "f1": 0.4, "from": {"x": 0, "y": 0, "zoom": 1.0}, "to": {"x": 0, "y": 0, "zoom": 1.0}},
+    "focus_pull": [{"f0": 0, "f1": 0.4, "from": {"x": 0, "y": 0, "zoom": 1.0}, "to": {"x": 0, "y": 2, "zoom": 1.05}, "ease": "linear"},
                    {"f0": 0.4, "f1": 0.7, "to": {"anchor": "subject", "zoom": 1.8}, "ease": "anticipate_overshoot"},
                    {"f0": 0.7, "f1": 1, "to": {"anchor": "subject", "zoom": 1.9}, "ease": "linear"}],
     "hold": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": 4, "zoom": 1.05}, "to": {"x": 0, "y": -4, "zoom": 1.08}, "ease": "linear"}],
@@ -38,6 +38,8 @@ TINTS = {"blue": ("cream1", "grey4", "blue1", "blue0", "sky", "teal"), "green": 
 
 
 def build(sc):
+    sc.calm_y = 96
+    sc.lights(key='transmitted light from under the stage, centre of the field', rim='bright rim of the brass eyepiece ring', practicals=['lit field', 'panel lamps'])
     P, pal = sc.P, sc.pal
     tint = TINTS[P("tint")]
     subject = P("subject")

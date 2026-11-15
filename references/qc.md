@@ -31,6 +31,11 @@ A failing gate makes `psci.py build` exit 1. Numbers for each run are in `review
 | subject_visibility | subject box on screen and below the caption 60% of the time, at least 10 px, separable from its surround | all | art director, animator |
 | detail_density | keyframe edge share and flat 16 px cells against the style bible | bible floors | art director |
 | file | 1080x1920, 24 fps, 50 to 60 s, audio present | exact | build |
+| dither_placement | share of isolated dither pixels and of dense 30 px cells against limits taken from the reference measurements; checker pixels must sit between two flat colours | bible limits; orphan 0.25 | engine, archetype code |
+| caption_safe | under every caption: edge share and luma spread of the clean picture; subject box out of the caption rows. The camera enforces both | 0.16, 26, none | archetype code, animator |
+| label_layout | label boxes against subject parts, other labels, caption zone, frame edge. Labels are placed by the label placer | none | engine |
+| scale_honesty | declared object sizes share one px-per-metre in their plane; every length in a caption or label equals a declared size | 5% | art director |
+| light_plan | each scene states a key light, a rim or backlight and a practical light | all | archetype code |
 
 ## Text
 
@@ -75,5 +80,10 @@ A review file quotes the pack id. After any rebuild the id changes and old revie
 | Mixed art models | `palette`, `integer_scale`, zoom ceiling in `scene_load`, one shared sprite toolkit |
 | AI look | everything drawn by code on a pixel grid with exact palette colours; reviewer `dither` and defect list |
 | Dither crawl | `dither_shimmer`, `static_layers` (dither is fixed to the screen) |
+| Dither stipple over the whole frame | `dither_placement` |
+| Caption on a subject, cloud or busy wall | `caption_safe`, camera calm-zone rule |
+| Label on a building or on the subject | `label_layout`, label placer |
+| "1 metre" caption over a hall-height pendulum | `scale_honesty` |
+| Flat scene without a convincing light | `light_plan`, baked light pools in `psl/craft.py` |
 | Text jitter | `text_layout`, `tabular_numerals` |
 | Doubled voice, beeps, hum | the four audio detectors |

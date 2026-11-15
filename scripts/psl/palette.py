@@ -31,6 +31,7 @@ class Palette:
         self.rgb = np.array([hex_rgb(colors[n]) for n in self.names], dtype=np.uint8)
         self.index = {n: i for i, n in enumerate(self.names)}
         self.spread = float(spread if spread is not None else p["dither"]["spread"])
+        self.band = float(p["dither"].get("band", 0.75))
         self.inks = [self.index[n] for n in p["palette"]["caption_inks"] if n in self.index]
         self._lut = None
         self._exact = {tuple(int(v) for v in c): i for i, c in enumerate(self.rgb)}
@@ -67,16 +68,24 @@ class Palette:
         return self.lut[q[..., 0], q[..., 1], q[..., 2]]
 
     def quantize(self, rgb, dither=True):
-        """Float RGB frame -> palette indices. Pixels already on a palette colour stay exact; the rest get an
-        ordered dither whose matrix is fixed to the screen, so a static picture is identical every frame."""
+        """Float RGB frame -> palette indices. A pixel becomes its nearest palette colour. Only where the colour
+        sits between two palette colours (a gradient band or the edge of a light pool) a 2x2 checker blends the
+        two, fixed to the screen. Flat fills stay flat, so there is no stipple and no shimmer."""
         h, w, _ = rgb.shape
         base = self.nearest(rgb)
         if not dither:
             return base
-        exact = np.abs(self.rgb[base].astype(np.float32) - rgb).max(-1) < 1.0
-        by = np.tile(BAYER4, (h // 4 + 1, w // 4 + 1))[:h, :w]
-        out = self.nearest(rgb + by[..., None] * self.spread)
-        out[exact] = base[exact]
+        d = self.spread * 0.5
+        lo, hi = self.nearest(rgb - d), self.nearest(rgb + d)
+        alt = np.where(hi != base, hi, lo)
+        pr = self.rgb.astype(np.float32)
+        d1 = np.abs(rgb - pr[base]).sum(-1)
+        d2 = np.abs(rgb - pr[alt]).sum(-1)
+        between = (alt != base) & (d1 > self.band * d2)          # only close to the midpoint of the two colours
+        yy, xx = np.mgrid[0:h, 0:w]
+        even = ((yy + xx) & 1) == 0
+        out = base.copy()
+        out[between & even] = alt[between & even]
         return out
 
     def to_rgb(self, idx):

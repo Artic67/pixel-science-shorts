@@ -87,6 +87,8 @@ def _item(cv, kind, x, base, h, color=None):
 
 
 def build(sc):
+    sc.calm_y = 104
+    sc.lights(key='Sun on the right', rim='light edge on the right side of every item', practicals=['Sun disc with glow'])
     P, pal = sc.P, sc.pal
     tod = P("tod")
     tones = props.SKY_TONES[tod]
@@ -203,6 +205,10 @@ def build(sc):
     for i, (x, it) in enumerate(zip(xs, items)):
         sc.inside(f"item{i}", lambda t, x=x, it=it: (x - 2, GROUND - float(it["height_m"]) * ppm, x + 2, GROUND), (0, TOP - 4, 270, GROUND + 1))
     sc.info["sim"] = "common scale: %.3g px per metre" % ppm
+    for it in items:
+        sc.size(str(it.get("label") or it["kind"]), float(it["height_m"]), float(it["height_m"]) * ppm, "main")
+    if P("human"):
+        sc.size("person", 1.7, human_h, "main", symbol=human_h > 1.7 * ppm + 0.5)
 
 
 def _nice(x):

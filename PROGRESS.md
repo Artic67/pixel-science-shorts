@@ -4,7 +4,7 @@
 |---|---|---|---|
 | 0 audit, style bible | done | `docs/audit.md`, `references/style_bible.json`, `style_bible.md` (65 lines) | none |
 | 1 schema, orchestrator, roles, cache | done | `scripts/psl/spec.py`, `scripts/psci.py`, `references/roles/`, `SKILL.md` (145 lines), cache tests pass | none |
-| 2 engine, captions, motion, 3 archetypes | check FAILED | engine tests pass; 3 reviewer rounds on harbor, interior, cutaway: scene averages 3.1 to 3.9, bar is 4.0 | decide: more look work or lower bar (see open issues) |
+| 2 engine, captions, motion, 3 archetypes | look work in progress | 5 new look gates with tests (dither, caption zone, labels, scale, light plan); craft ramps; workshop rebuilt; 33 of 34 gates pass on the review cut, 81 tests pass | one calibrated reviewer round (look), then motion review |
 | 3 audio chain, detectors | done | 14 audio tests pass; debug film -14.2 LUFS, detectors green | none |
 | 4 gates, reviewer loop | partial | 29 gates run; `psci.py scores` and `deliver` written | exercise the loop with a real reviewer |
 | 5 remaining archetypes | done | 8 archetypes, 26 archetype tests pass | reviewer scores (with phase 2) |

@@ -20,7 +20,7 @@ from .ease import EASES
 
 FORMAT = "pixel-science-short/1"
 TRANSITIONS = ("cut", "dither", "iris", "whip")
-ANNOTATION_TYPES = ("label", "counter", "dim", "ring", "arrow", "tag")
+ANNOTATION_TYPES = ("label", "counter", "dim", "ring", "arrow", "tag", "scale_bar")
 TAIL_S = 0.375                        # every scene renders this much extra so a transition has live frames
 _EXPR = re.compile(r"^(?P<base>end|[A-Za-z_]\w*)(?P<edge>\.end)?(?:@(?P<phrase>[^+\-]+?))?\s*(?P<off>[+-]\s*\d+(?:\.\d+)?)?$")
 

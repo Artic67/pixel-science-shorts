@@ -12,8 +12,8 @@ Reviewer rounds, newest last. Bar: every scene averages 4.0 or more, no score un
 
 | Complaint | Rounds | Now caught by |
 |---|---|---|
-| Dither stipple over the whole frame | 2, 3 | pending: gate `dither_placement` |
-| Caption lands on a subject, cloud or wire | 2, 3 | pending: gate `caption_safe` |
-| Label collides with a subject or building | 1, 2, 3 | pending: gate `label_layout` |
-| "1 metre" caption over a hall-height pendulum | 1, 3 | pending: gate `scale_honesty` |
-| Workshop is one flat plane, no real light | 2, 3 | pending: light plan check, rebuild |
+| Dither stipple over the whole frame | 2, 3 | gate `dither_placement` (references 7 to 9% isolated pixels; ours was 41 to 49%, now 2 to 12%) |
+| Caption lands on a subject, cloud or wire | 2, 3 | gate `caption_safe` plus the camera calm-zone rule |
+| Label collides with a subject or building | 1, 2, 3 | gate `label_layout` plus the label placer |
+| "1 metre" caption over a hall-height pendulum | 1, 3 | gate `scale_honesty` (sizes declared in metres per scene) |
+| Workshop is one flat plane, no real light | 2, 3 | gate `light_plan`; workshop rebuilt in three planes with a baked light pool |

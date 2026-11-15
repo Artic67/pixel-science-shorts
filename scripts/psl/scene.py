@@ -17,6 +17,8 @@ from .ease import EASES, Track, lerp, on_twos, smooth_noise, snap
 from .font import caps, draw_text, font
 
 MARGIN = 48
+SAFE_Y = 98            # the subject stays below this row; rows above belong to the caption
+BAND_BOTTOM = 84       # last row a two-line caption band can cover
 
 
 def _seed(*parts):
@@ -49,6 +51,11 @@ class Scene:
         self._yy, self._xx = np.mgrid[0:self.H, 0:self.W].astype(np.float32)
         self._twos_cache = {}
         self.time_scale_note = None
+        self.sizes = []                      # real-world sizes: {"name", "meters", "px", "plane", "symbol"}
+        self.light_plan = {}                 # {"key": ..., "rim": ..., "practicals": [...]} written by the archetype
+        self._placed = {}
+        self.calm_y = 96                     # rows above this are calm in this scene (sky, vault, upper wall)
+        self.parts_fn = None                 # finer subject mask: fn(t) -> [(x0, y0, x1, y1), ...]
         self.free_parallax = False
 
     # ---------- parameters ----------
@@ -108,8 +115,37 @@ class Scene:
         """Load assertion: bbox_fn(t) -> (x0, y0, x1, y1) must stay inside region (x0, y0, x1, y1)."""
         self.asserts.append((name, bbox_fn, region))
 
-    def subject(self, bbox_fn, depth=1.0):
+    def size(self, name, meters, px, plane="main", symbol=False):
+        """Declare the real-world size of something drawn: `meters` long and `px` pixels long on screen at rest.
+        Everything in one plane must share one scale; symbol=True marks a thing drawn larger than life on purpose."""
+        self.sizes.append({"name": name, "meters": float(meters), "px": float(px), "plane": plane, "symbol": bool(symbol)})
+
+    def px_per_m(self, plane="main"):
+        for s in self.sizes:
+            if s["plane"] == plane and not s["symbol"]:
+                return s["px"] / s["meters"]
+        return None
+
+    def lights(self, key, rim=None, practicals=()):
+        """The scene's light plan: key light direction in words, one rim or backlight, practical lights with pools."""
+        self.light_plan = {"key": key, "rim": rim, "practicals": list(practicals)}
+
+    def subject(self, bbox_fn, depth=1.0, parts=None):
+        """The subject's box. parts: optional fn(t) -> list of boxes for the pieces that must stay uncovered when
+        the box itself has free room inside (a cutaway case, a wide chart)."""
         self.subject_fn, self.subject_depth = (bbox_fn if callable(bbox_fn) else (lambda t, b=bbox_fn: b)), depth
+        self.parts_fn = parts
+
+    def subject_boxes(self, t, cam=None):
+        """Projected boxes that labels must not cover at time t."""
+        if self.subject_fn is None:
+            return []
+        boxes = self.parts_fn(t) if self.parts_fn else [self.subject_fn(t)]
+        out = []
+        for b in boxes:
+            a_, b_ = self.project(b[0], b[1], self.subject_depth, cam), self.project(b[2], b[3], self.subject_depth, cam)
+            out.append((a_[0], a_[1], b_[0], b_[1]))
+        return out
 
     def _pos(self, at, t):
         if isinstance(at, str):
@@ -171,6 +207,23 @@ class Scene:
                 amp = s.get("amp", 2) * (1 - u)
                 x += round(amp * math.sin(u * 40))
                 y += round(amp * math.cos(u * 33))
+        # caption-safe zone, part 1: whatever the zoom, the rows under the caption band show the scene's calm top
+        y = min(y, self.calm_y - self.H / 2 + (self.H / 2 - BAND_BOTTOM) / z)
+        # part 2: the subject never rises into the rows reserved for the caption
+        if self.subject_fn is not None and not self.spec.get("subject_may_enter_caption"):
+            b = self.subject_fn(t)
+            for _ in range(8):
+                top = (b[1] - self.H / 2 - y) * z + self.H / 2
+                bottom = (b[3] - self.H / 2 - y) * z + self.H / 2
+                if top >= SAFE_Y or bottom - top > self.H - SAFE_Y:
+                    if top >= SAFE_Y or z <= 1.0:
+                        break
+                    z = max(1.0, z - 0.08)                      # too tall for the room under the caption: ease the zoom
+                    continue
+                y = max(-(self.M + self.H / 2 - self.H / (2 * z)), y - (SAFE_Y - top) / z)
+                if (b[1] - self.H / 2 - y) * z + self.H / 2 >= SAFE_Y - 0.5:
+                    break
+                z = max(1.0, z - 0.08)
         if abs(z - 1.0) < 1e-6:
             x, y = snap(x), snap(y)
         return x, y, z
@@ -201,6 +254,12 @@ class Scene:
         """Frame f as float32 RGB (H, W, 3) before grade and quantize. freeze: hold animation time at this value
         while the frame counter runs (the static-layer test uses it)."""
         t = f / self.fps if freeze is None else freeze
+        frame = self._compose(t, f)
+        self._annotate(frame, t, f)
+        return frame
+
+    def _compose(self, t, f):
+        """All layers and effects under the current camera, without annotations."""
         self.t, self.f = t, f
         self.cam = self.camera_at(t)
         frame = np.zeros((self.H, self.W, 3), dtype=np.float32)
@@ -235,12 +294,67 @@ class Scene:
                 if soft.any():
                     al = (a[soft].astype(np.float32) / 255)[:, None]
                     frame[soft] = frame[soft] * (1 - al) + src[..., :3][soft] * al
-        self._annotate(frame, t, f)
         return frame
 
+    def _place(self, n, nid, w, h, t0, t1):
+        """Label placer: pick the spot near the anchor that is clear of the subject, of other labels, of the caption
+        zone and of busy picture. The spec's dx, dy is tried first. The choice is made once, from the picture at
+        the label's start, so it is the same whichever frame is rendered first."""
+        if nid in self._placed:
+            return self._placed[nid][:2]
+        keep = (self.t, self.f, self.cam) if hasattr(self, "t") else None
+        tm = min(self.dur - 1e-3, t0 + 0.3)
+        clean = self._compose(tm, int(tm * self.fps))
+        lum = clean @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+        cam0 = self.cam
+        ax0, ay0, d0 = self._pos(n["anchor"], t0)
+        px0, py0 = self.project(ax0, ay0, 1.0 if d0 is None else d0, cam0)
+        times = [t0 + (t1 - t0) * k / 6 for k in range(7)]
+        subj = []
+        for tt in times:
+            subj += self.subject_boxes(tt, self.camera_at(tt))
+        anchors = []
+        for tt in times:
+            x_, y_, d_ = self._pos(n["anchor"], tt)
+            anchors.append(self.project(x_, y_, 1.0 if d_ is None else d_, self.camera_at(tt)))
+        cands = [(n.get("dx", 18), n.get("dy", -18))]
+        for dist in (20, 30, 42, 56, 72):
+            for ang in range(0, 360, 30):
+                cands.append((dist * math.cos(math.radians(ang)) * 1.3, -dist * math.sin(math.radians(ang))))
+        best = None
+        for k, (dx, dy) in enumerate(cands):
+            tx = snap(px0 + dx - (w if dx < 0 else 0))
+            ty = snap(py0 + dy)
+            box = (tx - 2, ty - 2, tx + w + 2, ty + h + 2)
+            cost = 0.04 * math.hypot(dx, dy) + (0.0 if k == 0 else 2.0)
+            if box[0] < 10 or box[2] > self.W - 10 or box[1] < SAFE_Y + 4 or box[3] > self.H - 14:
+                cost += 500
+            for sb in subj:
+                if box[0] < sb[2] and sb[0] < box[2] and box[1] < sb[3] and sb[1] < box[3]:
+                    cost += 90
+            for (qx, qy) in anchors:
+                if box[0] - 3 < qx < box[2] + 3 and box[1] - 3 < qy < box[3] + 3:
+                    cost += 60
+            for other, (ox, oy, ow, oh, o0, o1) in self._placed.items():
+                if o0 < t1 and t0 < o1 and box[0] < ox + ow + 4 and ox - 4 < box[2] and box[1] < oy + oh + 4 and oy - 4 < box[3]:
+                    cost += 400
+            if cost < 400:
+                x0, y0, x1, y1 = (int(max(0, v)) for v in box)
+                patch_ = lum[y0:y1, x0:x1]
+                if patch_.size:
+                    busy = (np.abs(np.diff(patch_, axis=1)) > 14).mean() if patch_.shape[1] > 1 else 0.0
+                    cost += 40 * float(busy)
+            if best is None or cost < best[0]:
+                best = (cost, tx, ty)
+        self._placed[nid] = (best[1], best[2], w, h, t0, t1)
+        if keep:
+            self.t, self.f, self.cam = keep
+        return best[1], best[2]
+
     # ---------- light ----------
-    def light(self, at, radius, color="gold", intensity=0.5, flicker=0.0, depth=1.0, seed=0.0, gate=None):
-        """Additive radial glow. at: anchor name, (x, y) or fn(t). gate: fn(t) -> 0..1 brightness."""
+    def light(self, at, radius, color="gold", intensity=0.5, flicker=0.0, depth=1.0, seed=0.0, gate=None, squash=1.0):
+        """Additive radial glow. at: anchor name, (x, y) or fn(t). gate: fn(t) -> 0..1 brightness.
+        squash under 1 flattens it into an ellipse: a pool of light lying on a floor."""
         col = np.array(self.pal.c(color)[:3], dtype=np.float32)
         self.info["lights"] += 1
 
@@ -252,10 +366,10 @@ class Scene:
             if k <= 0:
                 return
             x0, x1 = int(max(0, sx - r)), int(min(sc.W, sx + r + 1))
-            y0, y1 = int(max(0, sy - r)), int(min(sc.H, sy + r + 1))
+            y0, y1 = int(max(0, sy - r * squash)), int(min(sc.H, sy + r * squash + 1))
             if x1 <= x0 or y1 <= y0:
                 return
-            dd = np.sqrt((sc._xx[y0:y1, x0:x1] - sx) ** 2 + (sc._yy[y0:y1, x0:x1] - sy) ** 2)
+            dd = np.sqrt((sc._xx[y0:y1, x0:x1] - sx) ** 2 + ((sc._yy[y0:y1, x0:x1] - sy) / squash) ** 2)
             v = np.clip(1 - dd / r, 0, 1) ** 2 * k
             frame[y0:y1, x0:x1] += v[..., None] * col
         self.fx("light", fn)
@@ -266,7 +380,9 @@ class Scene:
         self.info["lights"] += 1
 
         def fn(frame, t, sc):
-            (ax, ay), (bx, by) = sc.project(*top, depth), sc.project(*bottom, depth)
+            tp = top(t) if callable(top) else top
+            bt = bottom(t) if callable(bottom) else bottom
+            (ax, ay), (bx, by) = sc.project(*tp, depth), sc.project(*bt, depth)
             zl = sc._zy(sc.cam[2], depth)[0]
             dx, dy = bx - ax, by - ay
             ln = math.hypot(dx, dy) or 1.0
@@ -282,6 +398,18 @@ class Scene:
             k = intensity * (1 + 0.12 * smooth_noise(on_twos(t), seed))
             frame[m] += ((1 - 0.85 * along[m]) * soft[m] * k)[:, None] * col
         self.fx("shaft", fn)
+
+    def shadow(self, points, strength=0.35, color="indigo", depth=1.0):
+        """Cast shadow: darken a polygon (home-view points, or fn(t) -> points) toward a cool dark colour."""
+        col = np.array(self.pal.c(color)[:3], dtype=np.float32)
+
+        def fn(frame, t, sc):
+            pts = points(t) if callable(points) else points
+            im = Image.new("L", (sc.W, sc.H), 0)
+            ImageDraw.Draw(im).polygon([sc.project(x, y, depth) for x, y in pts], fill=255)
+            m = np.asarray(im) > 0
+            frame[m] = frame[m] * (1 - strength) + col * strength
+        self.fx("shadow", fn)
 
     def vignette(self, strength=0.18, color="indigo"):
         col = np.array(self.pal.c(color)[:3], dtype=np.float32)
@@ -401,6 +529,25 @@ class Scene:
                 text = n.get("fmt", "{v:.1f}").format(v=v)
             text = caps(text)
             shown = text if age >= 0.25 + 0.03 * len(text) else text[:max(0, int((age - 0.2) / 0.03))]
+            if kind == "scale_bar":                     # length and label computed from the scene's declared scale
+                ppm = self.px_per_m(n.get("plane", "main"))
+                if ppm:
+                    zl = self.cam[2]
+                    target = 46 / (ppm * zl)
+                    e = 10 ** math.floor(math.log10(target))
+                    val = max(m_ * e for m_ in (1, 2, 5) if m_ * e <= target * 1.3)
+                    bw = snap(val * ppm * zl)
+                    bx, by = int(n.get("x", 16)), int(n.get("y", self.H - 30))
+                    _line(frame, bx, by + 1, bx + bw, by + 1, dark, 1)
+                    _line(frame, bx, by, bx + bw, by, col, 1)
+                    for ex_ in (bx, bx + bw):
+                        _line(frame, ex_, by - 3, ex_, by + 3, col, 1)
+                    unit = [(1000, "KM"), (1, "M"), (0.01, "CM"), (0.001, "MM"), (1e-6, "\u00b5M")]
+                    u = next((u for u in unit if val >= u[0] * 0.999), unit[-1])
+                    text = f"{val / u[0]:g} {u[1]}"
+                    draw_text(frame, text, bx, by - 10, col, fnt, dark)
+                    log.append((nid, (bx, by - 10, bx + fnt.width(text), by - 10 + fnt.cap_height), text))
+                continue
             if kind == "tag":
                 box = draw_text(frame, text, int(n["x"]), int(n["y"]), col, fnt, dark)
                 log.append((nid, box, text))
@@ -409,17 +556,14 @@ class Scene:
             sx, sy = self.project(ax, ay, 1.0 if d is None else d)
             sx, sy = snap(sx), snap(sy)
             if kind in ("label", "counter"):
-                if "x" in n:
-                    tx, ty = int(n["x"]), int(n["y"])
-                else:                                   # fixed in the screen from where the anchor was at t0
-                    ax0, ay0, d0 = self._pos(n["anchor"], t0)
-                    cam0 = self.camera_at(t0)
-                    px0, py0 = self.project(ax0, ay0, 1.0 if d0 is None else d0, cam0)
-                    tx, ty = snap(px0 + n.get("dx", 18)), snap(py0 + n.get("dy", -18))
                 scl = int(n.get("size", 1))
                 w = fnt.width(text) * scl
+                if "x" in n:
+                    tx, ty = int(n["x"]), int(n["y"])
+                else:                                   # placed once, clear of subject, labels and caption
+                    tx, ty = self._place(n, nid, w, fnt.cap_height * scl, t0, t1)
                 tx = max(10, min(self.W - w - 10, tx))
-                ty = max(100, min(self.H - 14, ty))
+                ty = max(SAFE_Y + 4, min(self.H - 14, ty))
                 ex = tx - 3 if tx > sx else tx + w + 2
                 ey = ty + (fnt.cap_height * scl) // 2
                 mx, my = snap(lerp(sx, ex, grow)), snap(lerp(sy, ey, grow))
@@ -467,7 +611,8 @@ class Scene:
                 "depth_layers": len(inf["depths"]), "perspective_floor": inf["perspective_floor"],
                 "lights": inf["lights"], "particles": inf["particles"], "kinds": sorted(inf["kinds"]),
                 "secondary": sorted(inf["secondary"]), "sim": inf["sim"],
-                "events": sorted(self.events), "values": sorted(self.values), "anchors": sorted(self.anchors)}
+                "events": sorted(self.events), "values": sorted(self.values), "anchors": sorted(self.anchors),
+                "sizes": self.sizes, "light_plan": self.light_plan}
 
 
 def _line(frame, x0, y0, x1, y1, col, width=1):

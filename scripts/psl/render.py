@@ -74,7 +74,7 @@ def render_scene(scene, film, fps=24):
     tail = int(round(TAIL_S * fps))
     g = _merge_grade(film.get("grade"), scene.get("grade"))
     frames = np.zeros((n + tail, sc.H, sc.W), dtype=np.uint8)
-    subject, cams = [], []
+    subject, cams, parts = [], [], []
     for f in range(n + tail):
         frames[f] = pal.quantize(grade(sc.render(f), g))
         cams.append([round(float(v), 3) for v in sc.cam])
@@ -82,6 +82,7 @@ def render_scene(scene, film, fps=24):
             x0, y0, x1, y1 = sc.subject_fn(f / fps)
             a, b = sc.project(x0, y0, sc.subject_depth), sc.project(x1, y1, sc.subject_depth)
             subject.append([round(a[0], 1), round(a[1], 1), round(b[0], 1), round(b[1], 1)])
+            parts.append([[round(float(v), 1) for v in bx] for bx in sc.subject_boxes(f / fps)])
     asserts = []
     for name, fn, region in sc.asserts:
         worst = None
@@ -100,7 +101,7 @@ def render_scene(scene, film, fps=24):
     probe = min(n - 1, 5)
     again = pal.quantize(grade(sc.render(probe), g))
     meta = sc.describe()
-    meta.update({"tail": tail, "subject": subject, "cams": cams, "asserts": asserts, "static_diff_px": static_diff,
+    meta.update({"tail": tail, "subject": subject, "parts": parts, "cams": cams, "asserts": asserts, "static_diff_px": static_diff,
                  "determinism_diff_px": int((again != frames[probe]).sum()),
                  "text_log": {str(f): [[i, list(map(int, b)), t] for i, b, t in v] for f, v in sc.text_log.items() if v and f < n},
                  "time_scale_note": sc.time_scale_note, "grade": g})

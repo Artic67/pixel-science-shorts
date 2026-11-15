@@ -33,6 +33,8 @@ CLOUD_Y = 128
 
 
 def build(sc):
+    sc.calm_y = 96
+    sc.lights(key='Sun or Moon high on the right', rim='pale light on the mountain ridge lines', practicals=['cottage window', 'Sun disc'])
     P, pal = sc.P, sc.pal
     tod = P("tod")
     tones = props.SKY_TONES[tod]
@@ -159,6 +161,8 @@ def build(sc):
             frac = 1 - sim.at(t * ts, "y") / h0
             return x0, CLOUD_Y + 8 + frac * (GROUND - CLOUD_Y - 8 - P("drop_px"))
         sc.anchor("drop", drop)
+        sc.size("fall height", h0, GROUND - CLOUD_Y - 8 - P("drop_px"), "altitude")
+        sc.size("raindrop", 0.005, 2 * P("drop_px"), "main", symbol=True)
         sc.anchor("subject", drop)
         sc.value("speed_ms", lambda t: sim.at(t * ts, "speed"))
         sc.value("speed_kmh", lambda t: sim.at(t * ts, "speed") * 3.6)

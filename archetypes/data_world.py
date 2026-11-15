@@ -20,7 +20,7 @@ CAMERAS = {
     "wide_push": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": 8, "zoom": 1.0}, "to": {"x": 0, "y": -4, "zoom": 1.12}, "ease": "inout"}],
     "rise": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": 44, "zoom": 1.15}, "to": {"x": 0, "y": -20, "zoom": 1.15}, "ease": "inout"}],
     "pan": [{"f0": 0, "f1": 1, "from": {"x": -28, "y": 10, "zoom": 1.1}, "to": {"x": 28, "y": 10, "zoom": 1.1}, "ease": "inout"}],
-    "tall_bar_zoom": [{"f0": 0, "f1": 0.4, "from": {"x": 0, "y": 0, "zoom": 1.0}, "to": {"x": 0, "y": 0, "zoom": 1.0}},
+    "tall_bar_zoom": [{"f0": 0, "f1": 0.4, "from": {"x": 0, "y": 0, "zoom": 1.0}, "to": {"x": 0, "y": 2, "zoom": 1.05}, "ease": "linear"},
                       {"f0": 0.4, "f1": 1, "to": {"anchor": "subject", "zoom": 1.5}, "ease": "inout"}],
 }
 ANCHORS = ["subject", "bar0_top", "bar1_top", "bar2_top", "bar3_top", "bar0_base", "bar1_base", "bar2_base", "bar3_base"]
@@ -66,6 +66,8 @@ def _icon(cv, kind, x, y, cols, squash=0.0):
 
 
 def build(sc):
+    sc.calm_y = 104
+    sc.lights(key='dusk sky behind the skyline', rim='lit top and right edges of every stacked object', practicals=['two street lamps with pools on the quay', 'lit windows'])
     P, pal = sc.P, sc.pal
     tod = P("tod")
     tones = props.SKY_TONES[tod]

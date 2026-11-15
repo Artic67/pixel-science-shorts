@@ -146,7 +146,31 @@
   "pattern": "ordered 2x2 checker (Bayer family), anchored to the screen grid",
   "checker_share_mean": 0.0021,
   "contrast_luma_mean": 25.7,
-  "scale_art_px": 1
+  "scale_art_px": 1,
+  "reference": {
+   "metric": "share of pixels unlike all four neighbours (coverage); share of 30 px cells where over 15% are (dense)",
+   "per_ref": [
+    {
+     "coverage": 0.0904,
+     "dense": 0.148
+    },
+    {
+     "coverage": 0.0697,
+     "dense": 0.145
+    },
+    {
+     "coverage": 0.0702,
+     "dense": 0.152
+    }
+   ],
+   "coverage_max": 0.0904,
+   "dense_max": 0.152
+  },
+  "gate": {
+   "coverage_max": 0.145,
+   "dense_max": 0.304,
+   "note": "limits are the reference maximum times 1.6 and 2.0; screenshots are resampled, so the true reference values are a little higher than measured"
+  }
  },
  "caption": {
   "anchor": "top, centred",

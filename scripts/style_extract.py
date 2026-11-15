@@ -16,6 +16,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from psl import lookgates  # noqa: E402
+
 UI_TOP = 0.075          # share of the height covered by the video player's own buttons in a screenshot
 
 
@@ -190,7 +193,10 @@ def markdown(b):
         f"  the references: about {b['grid']['native_width_estimate']} px (low confidence, screenshots are resampled).",
         "- Gradients (sky, light shafts, shadows) are ordered checker dither between neighbouring palette colours,",
         "  one art pixel per cell, fixed to the screen grid so it never crawls.",
-        "- Flat sprite colours are exact palette entries without dither.", "",
+        "- Flat sprite colours are exact palette entries without dither.",
+        f"- Measured: {[d['coverage'] for d in b['dither']['reference']['per_ref']]} of reference pixels are isolated dither pixels,",
+        f"  dense in {[d['dense'] for d in b['dither']['reference']['per_ref']]} of 30 px cells. Dither sits on gradient bands and light",
+        "  edges, never over flat fills or the whole frame. Gate: coverage and density under the stored limits.", "",
         "## Caption", "",
         "- Top anchored, centred, 1 to 2 lines, ALL CAPS, white with the key word or number in amber.",
         f"- Cap height {c['cap_height_ratio_w']:.4f} of frame width: {c['cap_height_ratio_w'] * w:.1f} px at {w} wide, so the 8 px",
@@ -234,7 +240,7 @@ def main():
     files = sorted(p for p in Path(a.refs).iterdir() if p.suffix.lower() in (".webp", ".png", ".jpg", ".jpeg"))
     if not files:
         sys.exit("no reference images found")
-    per, pool = [], []
+    per, pool, natives = [], [], []
     for i, f in enumerate(files):
         img = Image.open(f).convert("RGB")
         arr = np.asarray(img, dtype=np.float32)
@@ -243,6 +249,7 @@ def main():
         share, contrast = dither_stats(nat[int(nat.shape[0] * 0.2):])
         body = nat[int(nat.shape[0] * 0.32):]                 # below the caption band and player buttons
         pool.append(body.reshape(-1, 3)[:: max(1, body.size // 3 // 9000)])
+        natives.append(nat[int(nat.shape[0] * 0.2):])
         per.append({"ref": f"ref{i + 1}", "screen_px_per_art_px": round(scale, 2), "grid_confidence": round(conf, 3),
                     "native_width_estimate": int(round(img.width / scale)),
                     "dither_checker_share": round(share, 4), "dither_contrast_luma": round(contrast, 1),
@@ -252,6 +259,11 @@ def main():
     order = np.argsort(luma(cent))
     palette = [{"hex": "#%02x%02x%02x" % tuple(int(round(v)) for v in cent[i]), "share": round(float(share[i]), 4)}
                for i in order]
+    # dither as isolated pixels, measured on each reference snapped to the extracted palette
+    ref_dither = []
+    for nat in natives:
+        idx = ((nat[:, :, None, :] - cent[None, None]) ** 2).sum(-1).argmin(-1)
+        ref_dither.append(lookgates.dither_stats(idx, cell=max(8, int(30 * nat.shape[1] / 270))))
     caps = [p["caption"] for p in per if p["caption"].get("lines")]
     med = lambda key: round(float(np.median([c[key] for c in caps if c.get(key) is not None])), 4)
     amb = [c["amber_rgb"] for c in caps if c.get("amber_rgb")]
@@ -264,7 +276,13 @@ def main():
         "dither": {"pattern": "ordered 2x2 checker (Bayer family), anchored to the screen grid",
                    "checker_share_mean": round(float(np.mean([p["dither_checker_share"] for p in per])), 4),
                    "contrast_luma_mean": round(float(np.mean([p["dither_contrast_luma"] for p in per])), 1),
-                   "scale_art_px": 1},
+                   "scale_art_px": 1,
+                   "reference": {"metric": "share of pixels unlike all four neighbours (coverage); share of 30 px cells where over 15% are (dense)",
+                                 "per_ref": ref_dither,
+                                 "coverage_max": max(d["coverage"] for d in ref_dither), "dense_max": max(d["dense"] for d in ref_dither)},
+                   "gate": {"coverage_max": round(1.6 * max(d["coverage"] for d in ref_dither), 3),
+                            "dense_max": round(2.0 * max(d["dense"] for d in ref_dither), 3),
+                            "note": "limits are the reference maximum times 1.6 and 2.0; screenshots are resampled, so the true reference values are a little higher than measured"}},
         "caption": {"anchor": "top, centred", "lines_seen": [c["lines"] for c in caps],
                     "cap_height_ratio_w": med("cap_height_ratio_w"),
                     "first_line_top_ratio_h": med("first_line_top_ratio_h"),
