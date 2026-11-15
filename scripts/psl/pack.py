@@ -125,6 +125,40 @@ def build(film, tl, paths, film_dir, gates=None, ctx=None, audio_report=None, fa
                 name = f"crops/{s['id']}_{nid}.png"
                 crop.save(rdir / name)
                 crops.append({"scene": s["id"], "annotation": nid, "text": text, "file": name})
+    # motion strips: 12 frames at 0.25 s steps and the frame-difference curve of the whole scene
+    (rdir / "motion").mkdir(exist_ok=True)
+    for old in (rdir / "motion").glob("*.png"):
+        old.unlink()
+    lum_lut = pal.rgb.astype(np.float32) @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    motion = []
+    for s in tl["scenes"]:
+        start, n = int(round(s["t"] * fps)), s["frames"]
+        t0 = max(0.0, min(s["dur"] - 3.0, s["dur"] * 0.25))
+        cell_w, cell_h = 130, 231
+        sheet = Image.new("RGB", (12 * cell_w + 8, cell_h + 150), (8, 8, 12))
+        picks = []
+        for k in range(12):
+            f = min(n - 1, int(round((t0 + k * 0.25) * fps)))
+            picks.append(f)
+            fr = Image.fromarray(pal.rgb[final[start + f]]).resize((cell_w - 2, cell_h), Image.NEAREST)
+            sheet.paste(fr, (4 + k * cell_w, 0))
+        L = lum_lut[final[start:start + n]]
+        d = np.abs(np.diff(L, axis=0)).mean((1, 2))
+        arr = np.array(sheet)
+        y0, ph, W_ = cell_h + 14, 110, 12 * cell_w
+        arr[y0 + ph, 4:4 + W_] = (90, 90, 110)
+        top = max(1.5, float(d.max()))
+        for i, v in enumerate(d):
+            x = 4 + int(i / max(1, len(d) - 1) * (W_ - 1))
+            hbar = int(min(1.0, v / top) * ph)
+            arr[y0 + ph - hbar:y0 + ph, x:x + max(1, W_ // len(d))] = (237, 177, 89)
+        for f in picks:                                           # marks where the 12 frames sit on the curve
+            x = 4 + int(f / max(1, len(d) - 1) * (W_ - 1))
+            arr[y0 + ph + 2:y0 + ph + 8, x:x + 2] = (246, 245, 248)
+        draw_text(arr, f"FRAME DIFFERENCE PER FRAME, 0 TO {top:.1f} OF 255. SCENE {s['id'].upper()}, {s['dur']:.1f} S. WHITE TICKS: THE 12 FRAMES ABOVE ({t0:.2f} S ON, 0.25 S STEPS)",
+                  6, y0 + ph + 14, pal.c("cream1"), font("label8"))
+        Image.fromarray(arr).save(rdir / "motion" / f"{s['id']}.png")
+        motion.append({"scene": s["id"], "file": f"motion/{s['id']}.png", "from_s": round(t0, 2), "mean_diff": round(float(d.mean()), 2)})
     h = hashlib.sha1()
     h.update(final.tobytes())
     h.update(str(tl["captions"]).encode())
@@ -157,7 +191,7 @@ def build(film, tl, paths, film_dir, gates=None, ctx=None, audio_report=None, fa
             lines.append(f"| {r['id']} | {r['statement'].replace('|', '/')} | {r['value'] if r['value'] is not None else ''} | {r['unit']} | {r['type']} | {r['check']} | {r['source']} |")
         (rdir / "fact_ledger.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     index = {"pack": pack_hash, "duration": tl["duration"], "sheets": sheets, "keyframes": keyframes, "crops": crops,
-             "refs_available": bool(ref_imgs), "style_sheets": [f"style/{s['id']}.png" for s in tl["scenes"]] if ref_imgs else [],
+             "motion": motion, "refs_available": bool(ref_imgs), "style_sheets": [f"style/{s['id']}.png" for s in tl["scenes"]] if ref_imgs else [],
              "reports": ["qc_report.md", "audio_report.md", "fact_ledger.md"]}
     write_json(rdir / "pack.json", index)
     log(f"  review pack {pack_hash}: {len(sheets)} contact sheets ({len(cells)} frames), {len(keyframes)} keyframes, {len(crops)} annotation crops")
