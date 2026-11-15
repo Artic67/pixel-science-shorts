@@ -24,8 +24,8 @@ CAMERAS = {
     "wide_push": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": -6, "zoom": 1.0}, "to": {"x": 6, "y": 20, "zoom": 1.16}, "ease": "inout"}],
     "bench_pan": [{"f0": 0, "f1": 1, "from": {"x": -24, "y": 24, "zoom": 1.1}, "to": {"x": 24, "y": 24, "zoom": 1.1}, "ease": "inout"}],
     "cutaway_zoom": [{"f0": 0, "f1": 0.25, "from": {"x": 0, "y": 0, "zoom": 1.0}, "to": {"x": 0, "y": 2, "zoom": 1.05}, "ease": "linear"},
-                     {"f0": 0.25, "f1": 0.6, "to": {"anchor": "subject", "y": 0, "zoom": 1.5}, "ease": "anticipate_overshoot"},
-                     {"f0": 0.6, "f1": 1, "to": {"anchor": "subject", "y": 6, "zoom": 1.6}, "ease": "linear"}],
+                     {"f0": 0.25, "f1": 0.6, "to": {"anchor": "subject", "y": 0, "zoom": 1.26}, "ease": "anticipate_overshoot"},
+                     {"f0": 0.6, "f1": 1, "to": {"anchor": "subject", "y": 4, "zoom": 1.32}, "ease": "linear"}],
     "hold_drift": [{"f0": 0, "f1": 1, "from": {"x": -6, "y": 30, "zoom": 1.25}, "to": {"x": 6, "y": 34, "zoom": 1.3}, "ease": "linear"}],
 }
 ANCHORS = ["subject", "bob", "escapement", "hands", "piston", "crank", "lamp", "window"]

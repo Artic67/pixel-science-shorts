@@ -99,15 +99,18 @@ def build(film, tl, paths, film_dir, gates=None, ctx=None, audio_report=None, fa
         im = Image.fromarray(kf).resize((540, 960), Image.NEAREST)
         im.save(rdir / "keyframes" / f"{s['id']}.png")
         keyframes.append({"scene": s["id"], "file": f"keyframes/{s['id']}.png", "t": round(s["t"] + kt, 2), "archetype": s["archetype"]})
-        if ref_imgs:
+        if ref_imgs:                                   # one composite per scene: references left, our keyframe right
             h = 960
-            parts = [im] + [r.resize((int(r.width * h / r.height), h), Image.LANCZOS) for r in ref_imgs]
-            sheet = Image.new("RGB", (sum(p.width for p in parts) + 8 * (len(parts) - 1), h), (8, 8, 12))
+            parts = [r.resize((int(r.width * h / r.height), h), Image.LANCZOS) for r in ref_imgs] + [im]
+            sheet = Image.new("RGB", (sum(p.width for p in parts) + 8 * (len(parts) - 1) + 16, h), (8, 8, 12))
             x = 0
-            for p_ in parts:
+            for k, p_ in enumerate(parts):
+                if k == len(parts) - 1:
+                    x += 16                                # a wider gap before ours
                 sheet.paste(p_, (x, 0))
                 x += p_.width + 8
-            sheet = sheet.resize((sheet.width * 2 // 3, sheet.height * 2 // 3), Image.LANCZOS)
+            k = min(1.0, 1568 / max(sheet.size))           # longest side at most 1568 px
+            sheet = sheet.resize((int(sheet.width * k), int(sheet.height * k)), Image.LANCZOS)
             sheet.save(rdir / "style" / f"{s['id']}.png")
         seen = set()
         for f, items in sorted(metas[s["id"]]["text_log"].items(), key=lambda kv: -int(kv[0])):
