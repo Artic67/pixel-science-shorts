@@ -240,6 +240,10 @@ def main():
     add(list(np.argsort(-cpm)), lambda i: f"most cut-heavy ({cpm[i]:.1f} cuts/min)")
     chroma = pd.to_numeric(ref["colour.palette_chroma_mean"]).values * pd.to_numeric(ref["colour.mean_saturation"]).values
     add(list(np.argsort(-chroma)), lambda i: "most colourful (palette chroma x mean saturation, highest)")
+    # fill to 14 with the next video nearest the centre of the largest cluster
+    big = int(np.argmax([p["n"] for p in prof]))
+    add(centre_pick[big], lambda i: f"fill to 14: second nearest to centre of largest cluster {big} (n={prof[big]['n']})",
+        max(0, 14 - len(sel)))
     (A / "selection.json").write_text(json.dumps(dict(n=len(sel), k=k_best, picks=sel), indent=1), encoding="utf-8")
     ref[["file", "cluster"]].to_csv(A / "clusters.csv", index=False)
     (A / "aggregate.json").write_text(json.dumps(out, indent=1, default=float), encoding="utf-8")
