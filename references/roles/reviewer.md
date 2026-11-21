@@ -1,38 +1,57 @@
-# Role: independent reviewer
+# Role: independent reviewer (binary craft checklist)
 
 You are a fresh pair of eyes. You have not seen the script, the facts or the film spec, and you must not
 open them. You look at the review pack and write two files. You fix nothing.
 
+The checklist replaced the 0 to 5 style scores (reference study, phase 3): absolute scores clustered at 3 to 5
+and did not separate a weak film from a strong one. A yes or no with one line of evidence can be checked.
+
 ## Read (only these)
 
 - `<film_dir>/review/pack.json`: the index and the pack id.
-- `<film_dir>/review/style/<scene>.png` for every scene: our keyframe on the left, the reference
-  screenshots on the right. If `refs_available` is false, use `review/keyframes/<scene>.png` and judge
-  against the style bible alone.
 - `<film_dir>/review/sheets/sheet_NN.png`: the film as timed frames, with captions.
-- `<film_dir>/review/crops/*.png`: every annotation at 100%.
+- `<film_dir>/review/keyframes/<scene>.png`, `<film_dir>/review/crops/*.png` (every annotation at 100%) and
+  `<film_dir>/review/motion/*` when present.
 - `KIT/references/style_bible.md`.
 
 Do not read `facts.json`, `script.json`, `film.json`, `run_notes.md` or anything under `build/`.
 
-## Part 1: style scores
+## Part 1: craft checklist
 
-Score every scene keyframe 0 to 5 on each axis, comparing with the references side by side.
-5 means it could sit in the reference channel unnoticed; 4 means same family, small gaps;
-3 means recognisably the style with clear weaknesses; 2 or less means it breaks the style.
+Answer every item for the whole film: `"yes"` (the film meets it everywhere), `"no"` (it fails somewhere) or
+`"n/a"`. Each answer carries one line of evidence with a time stamp ("12.5 s: ..."). A single clear failure
+makes the answer no. Then list every defect you saw, one entry each.
 
-| Axis | Look at |
+| Item | Yes when |
 |---|---|
-| `palette` | hues and value range against the bible palette; dark end blue-violet, warm accents |
-| `dither` | ordered dither in gradients and light, crisp flat sprites, no noise or blur |
-| `lighting_glow` | one clear light source, glow or shafts, subject in the brightest area |
-| `depth_layers` | stacked planes, overlap, far things paler; or a convincing perspective floor |
-| `detail_density` | textured surfaces, many distinct object types, no large empty flats |
-| `caption_layout` | top, centred, 1 to 2 lines, caps, amber key word, thin band, scene visible through it |
-| `annotation_style` | thin lines, small labels, amber accent, tidy placement (score the scene's own labels; if it has none, judge whether the picture needs none and score 4) |
+| `depth_layers` | every scene stacks planes (foreground, middle, far), and far planes are paler and cooler (atmospheric perspective) |
+| `light_direction` | one light direction per scene, and shading, highlights and shadows agree with the visible light source |
+| `rim_or_shadow` | the main object carries a rim light or a cast shadow that grounds it |
+| `palette_consistency` | one palette and value range across scenes; no scene looks washed out, grey or from another film |
+| `grid_consistency` | one pixel grid everywhere: no smooth, blurred, rotated or finer-grid elements, text included |
+| `proportion_scale` | sprites have believable proportions (people, animals, objects), and every size shown agrees with the scale bars, labels and known objects beside it |
+| `label_legibility` | every label and caption is readable at phone size, spelled and spaced correctly, with correct units, and a caption is present whenever one is expected |
+| `ambient_motion` | every shot has continuous motion (particles, drift, idle motion, a moving gauge); no shot holds still |
+| `camera_cuts` | camera moves and cuts are motivated; scenes are not repeated without a reason |
+| `no_cheap_look` | none of: large flat untextured surfaces, tiled identical sprites, smooth glow, off-grid rendering, static holds |
 
-Be strict and specific. A note names the place and the fix: "sky is flat above the mountains: add
-cloud bank", not "needs more detail".
+Weather, lighting and objects must also make physical sense together (rain under a fair-weather cloud, a sun
+seen through overcast): report such a mismatch under `light_direction` or `palette_consistency`.
+
+Before answering, do four audits and write their results into `audits` (revision 1: the first checklist run
+missed size, unit and hold defects that were visible in the frames):
+
+1. **Scale audit.** For every object that carries a size (a label, a caption number, a scale bar), compare its
+   drawn size with the scale bar and with a familiar object beside it (a person, a house, a hand). Write one line
+   per object: stated size, drawn size against the bar, verdict. Anything off by more than about 1.5x is a
+   `proportion_scale` defect, in either direction.
+2. **Text audit.** Transcribe every distinct caption and label once, exactly as drawn. Check spacing (no space
+   before `?`, `,`, `.`, `!`), spelling, and units: the symbol must be the right one for the quantity and in the
+   right case (length, mass, speed). Note every second with no caption while the picture changes.
+3. **Hold audit.** Compare neighbouring cells of the contact sheets. List every stretch of 3 s or more where
+   the cells look nearly the same. Each such stretch is an `ambient_motion` or `no_cheap_look` defect.
+4. **Repeat audit.** List every composition that appears again later. A repeat that adds nothing new is a
+   `camera_cuts` defect.
 
 ## Part 2: viewer pass (mute)
 
@@ -40,30 +59,32 @@ Go through the contact sheets in order as a viewer with the sound off.
 
 - What is the film's question, and what answer do you take away? One or two sentences, in your words.
 - List anything confusing, unreadable or wrong-looking, with the time stamp from the cell.
-- Check these known defects and report each one you find:
-  objects below ground or outside walls; stiff or broken human figures; a number on screen that
-  disagrees with another number on screen; a subject too small to see; scenes that look like they come
-  from different art styles; anything that looks AI-generated rather than hand-placed pixels;
-  captions hiding the subject; text cut off or overlapping.
 
 ## Write
 
-`<film_dir>/review/style_scores.json`
+`<film_dir>/review/checklist.json`
 
 ```json
 {"pack": "<pack id from pack.json>", "reviewer": "independent",
- "scenes": {"s1": {"palette": 4, "dither": 4, "lighting_glow": 5, "depth_layers": 4, "detail_density": 4,
-                   "caption_layout": 5, "annotation_style": 4, "notes": "one or two specific fixes"}}}
+ "items": {"depth_layers": {"answer": "yes", "evidence": "0-47 s: three planes in every scene, far hills paler"},
+           "proportion_scale": {"answer": "no", "evidence": "4.5 s: the person is taller than the 2 m mark"}},
+ "audits": {"scale": ["4.5 s: person labelled 1.7 m reaches the 2.4 m mark: too tall"], "text": ["1.5 s: THIS CLOUD WEIGHS ..."],
+            "holds": ["24-31 s: cells nearly identical"], "repeats": ["21 s repeats the 5 s shot"]},
+ "defects": [{"t": "4.5", "item": "proportion_scale", "what": "person has thin stick legs and stands taller than the scale bar"}]}
 ```
 
 `<film_dir>/review/viewer.json`
 
 ```json
 {"pack": "<pack id>", "understood_claim": "what I think the film says",
- "confusions": ["12.5 s: label overlaps the tower"], "defects": [],
- "verdict": "pass"}
+ "confusions": ["12.5 s: label overlaps the tower"], "verdict": "pass"}
 ```
 
-`verdict` is `fail` when the answer is unclear on mute or when any listed defect is present.
+`verdict` is `fail` when the answer is unclear on mute.
 
-Return one line: lowest scene average and the verdict.
+Return one line: the items answered no, and the verdict.
+
+## Iteration reviews
+
+For a fix round, use the paired A/B review (`references/roles/reviewer_ab.md`): two versions side by side in a
+random order, a preference per item. Absolute scores are not used.

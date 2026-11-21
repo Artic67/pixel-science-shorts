@@ -1,4 +1,7 @@
-# Look review (calibrated, JSON only)
+# Look review (calibrated, JSON only): RETIRED
+
+Retired in phase 3 of the reference study: absolute 0 to 5 scores did not separate weak cuts from strong ones.
+Use the binary checklist in `references/roles/reviewer.md` and the paired A/B review instead. Kept for the record.
 
 You judge how closely our pixel-art scenes match a reference style. Reuse this prompt unchanged every round.
 

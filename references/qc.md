@@ -87,3 +87,23 @@ A review file quotes the pack id. After any rebuild the id changes and old revie
 | Flat scene without a convincing light | `light_plan`, baked light pools in `psl/craft.py` |
 | Text jitter | `text_layout`, `tabular_numerals` |
 | Doubled voice, beeps, hum | the four audio detectors |
+
+## Reference-study gates (phase 3, `scripts/psl/refgates.py`)
+
+Hard gates fail the build; warnings (W) are written to `build/gates.json` with `"flag": true` and never fail it.
+Thresholds and their evidence are in `docs/refstudy_phase3.md`; those marked proposal there have none behind the exact number.
+
+| Gate | Measures | Limit | Owner |
+|---|---|---|---|
+| G37 caption_start | caption ink in the caption rows of frame 0 (`caption.from_zero`) | 12 px | writer, format |
+| G38 aliveness | 2 declared continuous layers per shot (kit `ambient` plus the archetype's particles, drifting layers, secondary motions); changed-pixel share per 0.1 s, mean of every 1 s window, cuts and one declared freeze of 0.5 s or less excluded | 0.2% (proposal) | animator, archetype code |
+| G39 label_legibility | glyph height of every label and its contrast against a ring 2 to 4 px around it, measured mid-life | 32 px at 1080x1920, 4.5:1 | animator, art director |
+| G40 tiled_sprites | declared sprite groups (`refkit.tile_group`): 6+ copies need 3 variants or palette shifts, jitter and phase offsets; undeclared exact repeats are listed as evidence | rule | archetype code |
+| G41 scale consistency | the existing `scale_measure` gate | 10% | art director |
+| W1 grid_fidelity | output pixels equal to the 4x4 block upsample; scenes with `grid_px` at their grid | 0.98 | engine |
+| W2 cut_flash | flash on hard cuts (`cuts.flash`) | 60% | engine |
+| W3 glow_style | ring-step detector: smooth falloff or more than 6 steps around bright points | flag | archetype code |
+| W4 caption_cadence | caption changes per 10 s | 2.0 to 3.5 | writer |
+
+The 4 s information-event gate (`visual_events`) is unchanged. Gates for a cut whose film.json is gone:
+`scripts/refstudy/gates_on_cuts.py --file NAME=cut.mp4`.

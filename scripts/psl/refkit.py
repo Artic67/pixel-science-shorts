@@ -342,7 +342,11 @@ def zoom_macro(sc, z):
     cam = dict(sc.spec.get("camera") or {})
     move = {"t0": t0, "t1": t1, "from": {"x": 0, "y": 0, "zoom": za}, "to": {"anchor": anchor, "zoom": zb} if anchor != "rest"
             else {"x": 0, "y": 0, "zoom": zb}, "ease": "inout"}
-    cam = {"moves": [move]}
+    keep = [m for m in cam.get("moves", []) if isinstance(m.get("t1"), (int, float)) and m["t1"] <= t0 + 1e-6]
+    if keep:                                           # a match-cut lead-in stays; the zoom starts where it ends
+        move["t0"] = max(t0, keep[-1]["t1"])
+        move.pop("from")
+    cam = {"moves": keep + [move]}
     sc.spec = dict(sc.spec, camera=cam)
     sc.info["zoom_macro"] = {"dir": z.get("dir"), "t": [t0, t1], "zoom": [za, zb]}
     ppm = z.get("px_per_m") or (sc.px_per_m() if hasattr(sc, "px_per_m") else None)

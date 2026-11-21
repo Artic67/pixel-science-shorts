@@ -17,6 +17,11 @@ pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not i
 def built(tmp_path_factory):
     d = tmp_path_factory.mktemp("film")
     film = tiny_film()
+    film["caption"] = {"from_zero": True}                              # G37: text from frame 0
+    for sc in film["scenes"]:                                          # G39: labels at 32 px or more
+        for n in sc.get("annotations", []):
+            if n.get("type") in ("label", "counter"):
+                n["size"], n["plate"] = 2, True                         # plate: contrast 4.5:1 on any sky
     res, tl = spec.resolve(film)
     paths, rendered = render.render_film(res, d / "build", workers=1, log=lambda *_: None)
     mp4 = d / "build" / "draft.mp4"

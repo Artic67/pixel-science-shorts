@@ -58,7 +58,7 @@ reports them).
 | 4 | Motion | animator subagent | `film.json`, `roles/animator.md` | `film.json` camera, motion, annotation timing | `psci.py check`, then `psci.py build --draft` |
 | 5 | Sound | sound subagent (or you, it is small) | `film.json`, `roles/sound.md` | `film.json` audio and sfx | `psci.py check` |
 | 6 | Build | you | nothing | `build/film.mp4`, `review/` | `psci.py build` exits 0 |
-| 7 | Review | reviewer subagent, fresh each time | `review/` only, `roles/reviewer.md`, `references/style_bible.md` | `review/style_scores.json`, `review/viewer.json` | `psci.py scores` |
+| 7 | Review | reviewer subagent, fresh each time | `review/` only, `roles/reviewer.md`, `references/style_bible.md` | `review/checklist.json`, `review/viewer.json` | `psci.py scores` |
 | 8 | Deliver | you | `review/qc_report.md` | `out/` | `psci.py deliver` exits 0 |
 
 Stage notes:
@@ -75,13 +75,14 @@ Stage notes:
   gate, read that gate's line, fix the owner file, build again. Gate owners are listed in
   `references/qc.md`.
 - **Stage 7.** Spawn a new reviewer for every pack. Give it only the `review/` folder, the role file and
-  the style bible. It scores every scene keyframe 0 to 5 on seven axes against the references and reports
-  what it understood on mute. Then compare `viewer.json.understood_claim` with `facts.json.claim`
-  yourself and set `"claim_match": true` or `false` in `viewer.json` with one line of reason.
-  A scene passes at average 4 or more with no score under 3. For failing scenes, send the reviewer's notes
-  to the art director (look) or animator (motion), rebuild, and review again with a new reviewer.
-  At most 3 fix rounds per scene; `psci.py scores` logs each round in `review/style_log.json`.
-  If a scene still fails after round 3, deliver nothing, and report the scores.
+  the style bible. It runs four audits (scale, text, holds, repeats), answers a 10-item craft checklist with yes or
+  no and one line of evidence each, lists defects, and reports what it understood on mute. Then compare
+  `viewer.json.understood_claim` with `facts.json.claim` yourself and set `"claim_match": true` or `false` in
+  `viewer.json` with one line of reason. The film passes when every item is yes or n/a. Send each "no" with its
+  evidence to the art director (look) or animator (motion), rebuild, and review again with a paired A/B reviewer
+  (`roles/reviewer_ab.md`). At most 3 fix rounds; `psci.py scores` logs each round in `review/checklist_log.json`.
+  If items still fail after round 3, deliver nothing, and report them. The 0 to 5 style scores are retired: they
+  clustered at 3 to 5 and did not separate a weak cut from a strong one (`docs/refstudy_phase3.md`).
 - **Stage 8.** `deliver` writes `out/film.mp4`, `out/sources.md`, `out/description.txt`. Then give the user
   the paths, the gate count, the style average, the voice engine and your assumptions, in a few lines.
 
@@ -123,6 +124,14 @@ films/<slug>/
   review/           contact sheets, keyframes, style sheets, crops, reports, scores
   out/              film.mp4, sources.md, description.txt
 ```
+
+## Kit options from the reference study
+
+Opt-in film.json fields (caption from frame 0, stepped glow, cut flash and match cut, ambient layers, zoom macro with
+a stepping scale bar, tiled-sprite variation, rim edges, the `dark-key` preset) are listed in
+`references/film-spec.md` under "Kit options"; their gates (G37 to G41 hard, W1 to W4 warnings) are in
+`references/qc.md`. They are style options, not performance claims: the study found no link between any visual
+metric and views. The default preset and the 270x480 grid were left unchanged pending A/B tests on our own films.
 
 ## References (load on demand, one at a time)
 

@@ -418,14 +418,15 @@ def _frame_at(mp4, t):
 
 # ------------------------------------------------------------------ W2 flash on hard cuts
 def flash_at(clip, cut, frames=3):
-    """True when one of the first `frames` frames after the cut is brighter than both sides by FLASH_RISE."""
+    """True when one of the first `frames` frames after the cut is brighter than the incoming shot by FLASH_RISE and
+    at least as bright as the outgoing shot."""
     m = clip.L(clip.final[:, clip.cap_rows[1]:]).mean((1, 2))
     if cut < 2 or cut + frames + 3 > len(m):
         return False
     before = m[cut - 2:cut].mean()
     after = m[cut + frames:cut + frames + 3].mean()
     peak = m[cut:cut + frames].max()
-    return bool(peak >= max(before, after) + FLASH_RISE)
+    return bool(peak >= after + FLASH_RISE and peak >= before)
 
 
 def w2_flash(clip):

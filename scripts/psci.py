@@ -7,7 +7,7 @@
   psci.py tts <film_dir> [--engine openrouter|kokoro|auto]
   psci.py build <film_dir> [--draft]        check, voice, timeline, render changed scenes, audio, encode, gates, review pack
   psci.py diff <film_dir>                   scene-level changes since the last build (run before a revise build)
-  psci.py scores <film_dir>                 validate and log review/style_scores.json and review/viewer.json
+  psci.py scores <film_dir>                 validate and log review/checklist.json and review/viewer.json
   psci.py deliver <film_dir>                all gates and both reviews green: write out/film.mp4, sources.md, description.txt
   psci.py status <film_dir>
   psci.py tts-install                       install the free local voice (Kokoro, about 340 MB)
@@ -325,39 +325,38 @@ def cmd_diff(a):
 
 
 # ---------------- reviews and delivery ----------------
+CHECKLIST = ("depth_layers", "light_direction", "rim_or_shadow", "palette_consistency", "grid_consistency",
+             "proportion_scale", "label_legibility", "ambient_motion", "camera_cuts", "no_cheap_look")
+
+
 def review_state(d):
-    """-> (ok, lines). Reads review/style_scores.json and review/viewer.json against the current pack."""
-    from psl import preset, read_json
+    """-> (ok, lines). Reads review/checklist.json (binary craft checklist, references/roles/reviewer.md) and
+    review/viewer.json against the current pack. Every item must be yes or n/a."""
+    from psl import read_json
     d = Path(d)
-    sm = preset()["style_match"]
     lines, ok = [], True
     pack = read_json(d / "review" / "pack.json") if (d / "review" / "pack.json").exists() else None
     if pack is None:
         return False, ["no review pack: run build first"]
-    sp = d / "review" / "style_scores.json"
-    if not sp.exists():
-        return False, ["review/style_scores.json is missing (independent reviewer, references/roles/reviewer.md)"]
-    sc = read_json(sp)
-    if sc.get("pack") != pack["pack"]:
+    cp = d / "review" / "checklist.json"
+    if not cp.exists():
+        return False, ["review/checklist.json is missing (independent reviewer, references/roles/reviewer.md)"]
+    cl = read_json(cp)
+    if cl.get("pack") != pack["pack"]:
         ok = False
-        lines.append(f"style scores are for pack {sc.get('pack')}, the current pack is {pack['pack']}: review again")
-    scenes = [k["scene"] for k in pack["keyframes"]]
-    avgs = []
-    for sid in scenes:
-        row = sc.get("scenes", {}).get(sid)
-        if not row or any(ax not in row for ax in sm["axes"]):
+        lines.append(f"checklist is for pack {cl.get('pack')}, the current pack is {pack['pack']}: review again")
+    items = cl.get("items", {})
+    for it in CHECKLIST:
+        row = items.get(it)
+        if not row or row.get("answer") not in ("yes", "no", "n/a"):
             ok = False
-            lines.append(f"scene {sid}: scores missing")
+            lines.append(f"{it}: answer missing")
             continue
-        vals = [float(row[ax]) for ax in sm["axes"]]
-        avg, lo = sum(vals) / len(vals), min(vals)
-        avgs.append(avg)
-        passed = avg >= sm["pass_average"] and lo >= sm["pass_min"]
+        passed = row["answer"] != "no"
         ok &= passed
-        lines.append(f"scene {sid}: average {avg:.2f}, lowest {lo:.0f}  {'pass' if passed else 'FAIL'}"
-                     + ("" if passed else f"  ({row.get('notes', '')[:160]})"))
-    if avgs:
-        lines.append(f"film style average {sum(avgs) / len(avgs):.2f} (need {sm['pass_average']} per scene, none under {sm['pass_min']})")
+        lines.append(f"{it}: {row['answer']}" + ("" if passed else f"  ({row.get('evidence', '')[:160]})"))
+    n_no = sum(1 for it in CHECKLIST if (items.get(it) or {}).get("answer") == "no")
+    lines.append(f"checklist: {len(CHECKLIST) - n_no} of {len(CHECKLIST)} items yes or n/a; {len(cl.get('defects', []))} defects listed")
     vp = d / "review" / "viewer.json"
     if not vp.exists():
         return False, lines + ["review/viewer.json is missing (independent viewer pass)"]
@@ -367,7 +366,7 @@ def review_state(d):
         lines.append("viewer report is for an older pack: review again")
     if v.get("verdict") != "pass":
         ok = False
-        lines.append(f"viewer verdict: {v.get('verdict')}; defects: {v.get('defects')}")
+        lines.append(f"viewer verdict: {v.get('verdict')}; confusions: {v.get('confusions')}")
     if v.get("claim_match") is not True:
         ok = False
         lines.append("viewer.claim_match is not true: the orchestrator compares understood_claim with facts.claim and sets it")
@@ -382,15 +381,15 @@ def cmd_scores(a):
     ok, lines = review_state(d)
     for ln in lines:
         say(ln)
-    sp = d / "review" / "style_scores.json"
+    sp = d / "review" / "checklist.json"
     if sp.exists():
-        log_p = d / "review" / "style_log.json"
+        log_p = d / "review" / "checklist_log.json"
         log = read_json(log_p) if log_p.exists() else {"iterations": []}
         cur = read_json(sp)
         if not log["iterations"] or log["iterations"][-1] != cur:
             log["iterations"].append(cur)
             write_json(log_p, log)
-        say(f"style iterations logged: {len(log['iterations'])}")
+        say(f"checklist rounds logged: {len(log['iterations'])}")
     sys.exit(0 if ok else 1)
 
 
@@ -431,7 +430,7 @@ def cmd_status(a):
     from psl import read_json
     d = Path(a.film_dir)
     for name in ("brief.json", "facts.json", "film.json", "build/timeline.json", "build/gates.json", "review/pack.json",
-                 "review/style_scores.json", "review/viewer.json", "out/film.mp4"):
+                 "review/checklist.json", "review/viewer.json", "out/film.mp4"):
         say(f"{'x' if (d / name).exists() else ' '} {name}")
     gp = d / "build" / "gates.json"
     if gp.exists():

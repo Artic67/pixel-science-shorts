@@ -248,7 +248,8 @@ def film_frames(film, tl, paths, captions=True, pal=None):
                 t = f_global / fps
                 for c in caps:
                     if c["t"] <= t < c["end"]:
-                        dy, fade = (0, 1.0) if in_place else arrival(round((t - c["t"]) * fps))
+                        settled = in_place or c["t"] <= 0.0          # a caption from frame 0 is up at once
+                        dy, fade = (0, 1.0) if settled else arrival(round((t - c["t"]) * fps))
                         fr = draw_caption(fr, pal, c["text"], cfg, fade=fade, dy=dy,
                                           hide_numbers=t < c.get("reveal_t", c["t"]) - 1e-6)
                         break
