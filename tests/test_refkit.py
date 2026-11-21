@@ -36,7 +36,9 @@ def test_flash_frame_is_paler():
     f1 = K.flash_frame(idx, pal, "cream1", 1, 2)
     assert lum(f0) > lum(f1) > lum(idx)
     assert K.flash_settings({"cuts": {"flash": False}}, pal) is None
-    assert K.flash_settings({}, pal)[0] == 2
+    assert K.flash_settings({}, pal) is None                     # a film made before the option keeps hard cuts
+    assert K.flash_settings({"kit_version": 2}, pal)[0] == 2
+    assert K.flash_settings({"cuts": {"flash": {"frames": 3}}}, pal)[0] == 3
 
 
 def test_nice_bar_steps():

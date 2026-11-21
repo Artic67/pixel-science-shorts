@@ -32,8 +32,8 @@ def test_g37_pass_and_fail(pal):
     assert not r["ok"] and r["severity"] == "hard"
 
 
-# ---------------- G38
-def moving(pal, n=48, step=2):
+# ---------------- G38 (structured motion)
+def moving(pal, n=120, step=2):
     fr = frames(pal, n)
     for f in range(n):
         x = 20 + (f * step) % 200
@@ -41,21 +41,44 @@ def moving(pal, n=48, step=2):
     return fr
 
 
-def test_g38_pixels(pal):
-    meta = {"all": {"ambient": ["particles", "drift"]}}
-    assert RG.g38_aliveness(clip(pal, moving(pal), metas=meta))["ok"]
-    r = RG.g38_aliveness(clip(pal, frames(pal), metas=meta))
-    assert not r["ok"] and r["still"]
+def rainy_still(pal, n=240, streaks=80):
+    """A still scene with 1 px rain streaks that move every frame: many pixels change, nothing coherent moves."""
+    fr = frames(pal, n)
+    fr[:, 250:400, 40:200] = pal.index["slate2"]
+    rng = np.random.default_rng(5)
+    for f in range(n):
+        for _ in range(streaks):
+            x, y = int(rng.integers(0, W)), int(rng.integers(100, H - 8))
+            fr[f, y:y + 6, x] = pal.index["grey3"]
+    return fr
 
 
-def test_g38_layers_and_freeze(pal):
+LAYERS = {"all": {"ambient": ["particles", "drift"], "layer_motion": {"amb_drift1": 1.0, "particles:amb0": 0.01}}}
+
+
+def test_g38_moving_passes_still_fails(pal):
+    assert RG.g38_aliveness(clip(pal, moving(pal), metas=LAYERS))["ok"]
+    r = RG.g38_aliveness(clip(pal, frames(pal, 168), metas=LAYERS))
+    assert not r["ok"] and r["still_runs"]
+
+
+def test_g38_rain_noise_cannot_pass(pal):
+    c = clip(pal, rainy_still(pal), metas=LAYERS)
+    assert not RG.g38_aliveness(c)["ok"]
+    assert not RG.w5_pixel_change(c)["flag"]               # the old raw measure is fooled by the rain
+
+
+def test_g38_layers_dead_and_freeze(pal):
     r = RG.g38_aliveness(clip(pal, moving(pal), metas={"all": {"ambient": ["particles"]}}))
     assert not r["ok"] and "short of layers" in r["detail"]
-    fr = moving(pal, 72)
-    fr[30:41] = fr[30]                                     # 0.46 s held
-    ok = RG.g38_aliveness(clip(pal, fr, metas={"all": {"ambient": ["a", "b"]}}, film={"freeze": {"t": 1.25, "dur": 0.46}}))
-    assert ok["ok"]
-    bad = RG.g38_aliveness(clip(pal, fr, metas={"all": {"ambient": ["a", "b"]}}, film={"freeze": {"t": 1.25, "dur": 0.9}}))
+    dead = {"all": {"ambient": ["particles", "drift"], "layer_motion": {"amb_drift1": 0.0, "particles:amb0": 0.01}}}
+    r = RG.g38_aliveness(clip(pal, moving(pal), metas=dead))
+    assert not r["ok"] and r["dead_layers"]
+    fr = moving(pal, 120)
+    fr[48:59] = fr[48]                                     # 0.46 s held
+    ok = RG.g38_aliveness(clip(pal, fr, metas=LAYERS, film={"freeze": {"t": 2.0, "dur": 0.46}}))
+    assert ok["ok"], ok["detail"]
+    bad = RG.g38_aliveness(clip(pal, fr, metas=LAYERS, film={"freeze": {"t": 2.0, "dur": 0.9}}))
     assert not bad["ok"]
 
 

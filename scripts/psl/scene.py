@@ -51,7 +51,7 @@ class Scene:
         self._yy, self._xx = np.mgrid[0:self.H, 0:self.W].astype(np.float32)
         self._twos_cache = {}
         self.time_scale_note = None
-        self.time_scale_style = {}           # opt-in: {"size": 2, "plate": True} for a larger speed tag, lifted off the edge
+        self.time_scale_style = {"size": 2, "plate": True}   # the speed tag meets G39 (32 px glyphs, plate); "lift" raises it
         self.sizes = []                      # real-world sizes: {"name", "meters", "px", "plane", "symbol"}
         self.light_plan = {}                 # {"key": ..., "rim": ..., "practicals": [...]} written by the archetype
         self._placed = {}

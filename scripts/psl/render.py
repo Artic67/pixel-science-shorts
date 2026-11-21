@@ -73,6 +73,9 @@ def render_scene(scene, film, fps=24):
     sys.path.insert(0, str(ROOT))
     from archetypes import build_scene
     pal = Palette()
+    sys.path.insert(0, str(ROOT))
+    from archetypes import load as _load_archetypes
+    scene = refkit.preset_scene(film, scene, _load_archetypes().get(scene["archetype"]))
     scene = dict(scene, _accent=refkit.accent(film))
     sc = build_scene(scene, pal, film.get("seed", 0), fps)
     n = sc.frames
@@ -127,6 +130,7 @@ def render_scene(scene, film, fps=24):
         fg.append(float(cover.mean()))
     meta = sc.describe()
     meta.update(refkit.meta_extras(sc))
+    meta["layer_motion"] = refkit.layer_motion(sc)
     meta["foreground_share"] = round(sum(fg) / len(fg), 4)       # mean over start, middle and end
     meta.update({"tail": tail, "subject": subject, "parts": parts, "cams": cams, "asserts": asserts, "static_diff_px": static_diff,
                  "determinism_diff_px": int((again != frames[probe]).sum()),
@@ -162,7 +166,7 @@ def render_film(film, build_dir, workers=None, log=print):
         sys.path.insert(0, str(ROOT))
         from archetypes import build_scene
         film, rep = refkit.resolve_matches(film, build_scene, Palette())
-        write_json(Path(build_dir) / "match_cuts.json", {"scenes": rep, "note": "scene id, anchor offset px before, after"})
+        write_json(Path(build_dir) / "match_cuts.json", {"scenes": rep, "note": "scene id, anchor offset px before, after, subject height share out and in, framing warnings"})
     paths, jobs = {}, []
     for s in film["scenes"]:
         p = cache / f"{s['id']}-{scene_key(s, film)}.npz"

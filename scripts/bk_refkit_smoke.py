@@ -51,7 +51,8 @@ def _herd_build(sc):
         """A small grazing animal: body, head, legs; 3 variants (head up, head down, tail); bob on twos."""
         body = shift.get("tan", "tan")
         sub = archetypes.Scene.canvas(sc)
-        bob = int(round(math.sin(t * 4.0)))
+        bob = int(round(2 * math.sin(t * 5.0)))
+        x = x + int(round(6 * math.sin(t * 0.9)))                  # grazing walk back and forth
         sub.rect(x, y + bob, 14, 7, body)
         sub.rect(x + (12 if variant != 1 else 13), y - (3 if variant == 0 else -2) + bob, 5, 5, body)
         for lx in (1, 4, 9, 12):
@@ -89,12 +90,12 @@ FILM = {
     "caption": {"from_zero": True, "arrival": "in_place"}, "cuts": {"flash": {"frames": 2}},
     "audio": {"mood": "night", "seed": 1},
     "scenes": [
-        {"id": "s1", "archetype": "terrain_diorama", "params": {"tod": "night"}, "min_dur": 4.0,
+        {"id": "s1", "archetype": "terrain_diorama", "params": {"tod": "night", "subject": "cottage", "time_scale": 1.0}, "min_dur": 4.0,
          "voice": [{"id": "v1", "text": "A cottage glows at the foot of the hills tonight.",
                     "captions": [{"text": "A *COTTAGE* GLOWS"}]}],
          "ambient": [{"type": "particles"}, {"type": "drift", "y": 140}],
          "glow": [{"at": "cottage", "radius": 16, "steps": 3}],
-         "zoom_macro": {"dir": "push", "t": [0.6, "end"], "zoom": [1.0, 1.8], "anchor": "cottage"}},
+         "zoom_macro": {"dir": "push", "t": [0.6, "end"], "zoom": [1.0, 1.4], "anchor": "cottage"}},
         {"id": "s2", "archetype": "human_scale", "params": {}, "min_dur": 4.0, "transition": "cut",
          "match": {"anchor": "subject"},
          "voice": [{"id": "v2", "text": "Step back and the person sets the scale for everything.",
@@ -105,7 +106,8 @@ FILM = {
         {"id": "s3", "archetype": "bk_smoke_herd", "min_dur": 4.0, "transition": "cut",
          "voice": [{"id": "v3", "text": "A herd grazes, no two animals alike.",
                     "captions": [{"text": "NO TWO *ALIKE*"}]}],
-         "ambient": [{"type": "drift", "y": 210, "colors": ["violet1", "slate2"]}],
+         "ambient": [{"type": "drift", "y": 210, "colors": ["violet1", "slate2"], "speed": 8},
+                     {"type": "particles", "region": [0, 300, 270, 160], "count": 70, "vel": [6.0, -4.0], "colors": ["gold", "cream0"]}],
          "glow": [{"at": "moon", "radius": 22, "steps": 4}]},
     ],
 }
@@ -130,7 +132,36 @@ def contact_sheet(mp4, out, step=0.5):
     sheet.save(out)
 
 
+def preset_check(out):
+    """6 s, two shots, rendered once per palette preset; prints the brightness and new gates for each."""
+    for preset in ("default", "dark-key"):
+        film = {"format": "pixel-science-short/1", "slug": f"preset-{preset}", "title": "Preset check", "seed": 3,
+                "palette_preset": preset, "kit_version": 2, "caption": {"from_zero": True, "arrival": "in_place"},
+                "audio": {"mood": "calm", "seed": 1},
+                "scenes": [dict(FILM["scenes"][0], min_dur=3.0, zoom_macro=None, glow=[{"at": "cottage", "radius": 16, "steps": 3}]),
+                           dict(FILM["scenes"][1], min_dur=3.0, match=None, zoom_macro=None)]}
+        for sc in film["scenes"]:
+            sc.pop("zoom_macro", None)
+            sc.pop("match", None)
+            sc.get("params", {}).pop("tod", None)
+        d = out / preset
+        (d / "build").mkdir(parents=True, exist_ok=True)
+        res, tl = resolve(film)
+        paths, _ = render_film(res, d / "build", workers=1, log=lambda *_: None)
+        mp4 = d / "build" / "check.mp4"
+        encode(res, tl, paths, mp4, log=lambda *_: None)
+        gates, _ = G.run_all(res, tl, paths, d, mp4, None)
+        contact_sheet(mp4, d / "contact_sheet.png", step=1.0)
+        for k in ("luma", "G37_caption_start", "G38_aliveness", "G39_label_legibility", "W2_cut_flash", "W3_glow_style"):
+            g = gates[k]
+            print(f"{preset:9s} {k:22s} {'FAIL' if not g['ok'] else ('flag' if g.get('flag') else 'pass'):5s} {g['detail'][:150]}")
+
+
 def main():
+    if len(sys.argv) > 2 and sys.argv[2] == "--presets":
+        archetypes.load()
+        preset_check(Path(sys.argv[1]))
+        return
     out = Path(sys.argv[1] if len(sys.argv) > 1 else "refkit-smoke")
     (out / "build").mkdir(parents=True, exist_ok=True)
     archetypes.load()

@@ -12,6 +12,7 @@ import math
 
 import numpy as np
 
+KIT_VERSION = 2               # films from templates/film.json at this version get the cut flash by default
 SCENE_KEYS = ("ambient", "glow", "zoom_macro", "match", "grid_px")
 FILM_KEYS = ("accent", "palette_preset", "cuts", "freeze")
 AMBIENT_TYPES = ("particles", "drift", "gauge", "idle")
@@ -71,12 +72,32 @@ def accent(film):
 
 # ---------------------------------------------------------------- A7 palette presets
 DARK_KEY = {
-    "grade": {"brightness": -0.30, "contrast": 0.08, "saturation": 0.12, "warmth": -0.18},
+    "grade": {"brightness": -0.18, "contrast": 0.08, "saturation": 0.12, "warmth": -0.18},
     # neutral darks become tinted ones: shadows are navy, indigo or violet, never neutral black
     "remap": {"ink": "navy", "soot": "violet0", "deep": "indigo", "slate0": "violet0", "slate1": "violet1",
               "grey0": "slate3", "umber": "maroon"},
     "flash": "blue1",
+    # the brightness gate reads these floors for a dark-key film: the 10th percentile of the 54 references in the
+    # gate's own metric (mean and centre-40% luma of 255); the default floors 70/85 fail 78% of the references
+    "light": {"mean_luma_min": 35, "center40_luma_min": 43},
 }
+
+
+def preset_light(film, light):
+    """Brightness floors for the luma gate with the palette preset applied."""
+    if film.get("palette_preset") != "dark-key":
+        return light
+    return dict(light, **DARK_KEY["light"])
+
+
+def preset_scene(film, scene, mod):
+    """Scene with the preset's sky applied: under dark-key an archetype with a time-of-day parameter that the scene
+    leaves unset gets dusk (or night when it has no dusk sky); the dark-key grade darkens it further."""
+    if film.get("palette_preset") != "dark-key" or mod is None or "tod" not in getattr(mod, "PARAMS", {}) \
+            or "tod" in scene.get("params", {}):
+        return scene
+    tod = "dusk" if "dusk" in mod.PARAMS["tod"][1] else "night"     # dusk: the dark-key grade darkens it further
+    return dict(scene, params=dict(scene.get("params", {}), tod=tod))
 
 
 def preset_grade(film, g):
@@ -123,6 +144,8 @@ def caption_changes_per_10s(captions, duration):
 # ---------------------------------------------------------------- A3 cut flash
 def flash_settings(film, pal):
     """(frames, colour index) of the flash on hard cuts, or None when off."""
+    if "cuts" not in film and int(film.get("kit_version", 1)) < KIT_VERSION:
+        return None                                   # a film made before this option keeps its old cuts
     fl = (film.get("cuts") or {}).get("flash", True)
     if fl is False:
         return None
@@ -167,6 +190,40 @@ def meta_extras(sc):
     return {"ambient": list(inf.get("ambient", [])), "glows": inf.get("glows", []), "sprite_groups": inf.get("sprite_groups", []),
             "zoom_macro": inf.get("zoom_macro"), "scale_bar": bool(inf.get("scale_bar")), "grid_px": int(inf.get("grid_px", 1)),
             "drift_layers": drift}
+
+
+def layer_motion(sc, gap_s=0.4):
+    """Does each continuous layer move on its own? For kit ambient layers, particle systems and drifting layers, the
+    share of pixels it changes between two moments gap_s apart, drawn alone (effects over a fixed noise frame).
+    A declared layer at 0 is dead. -> {name: share}."""
+    out = {}
+    t1 = min(sc.dur * 0.3, max(0.0, sc.dur - gap_s))
+    t2 = t1 + gap_s
+    base = np.random.default_rng(7).random((sc.H, sc.W, 3)).astype(np.float32) * 200
+    keep = sc.cam
+    for it in sc.items:
+        name = it.get("name", "")
+        if it["kind"] == "fx" and (name.startswith(("amb_", "particles:"))):
+            shots = []
+            for t in (t1, t2):
+                sc.cam = sc.camera_at(t)
+                fr = base.copy()
+                it["fn"](fr, t, sc)
+                shots.append(fr)
+            out[name] = round(float((np.abs(shots[0] - shots[1]).max(-1) > 1).mean()), 5)
+        elif it["kind"] == "layer" and (name.startswith("amb_") or tuple(it.get("drift", (0, 0))) != (0.0, 0.0)):
+            if it["static"]:                               # a drifting layer moves when it travels 2 px over the scene
+                dx = (abs(it["drift"][0]) + abs(it["drift"][1])) * sc.dur
+                out[name] = 1.0 if dx >= 2.0 else 0.0
+            else:
+                arrs = []
+                for t in (t1, t2):
+                    cv = sc.canvas()
+                    it["draw"](cv, t)
+                    arrs.append(np.asarray(cv.im, dtype=np.int16))
+                out[name] = round(float((np.abs(arrs[0] - arrs[1]).max(-1) > 0).mean()), 5)
+    sc.cam = keep
+    return out
 
 
 # ---------------------------------------------------------------- A2 stepped glow
@@ -413,6 +470,19 @@ def punch_ins(film):
 
 
 # ---------------------------------------------------------------- A3 match cut
+MATCH_SHARE = (0.05, 0.60)    # subject height as a share of frame height on either side of a match cut
+
+
+def _subject_share(sc, t):
+    """Height of the scene's subject box on screen as a share of the frame, under the camera at t."""
+    if sc.subject_fn is None:
+        return None
+    sc.cam = sc.camera_at(t)
+    x0, y0, x1, y1 = sc.subject_fn(t)
+    (_, a), (_, b) = sc.project(x0, y0, sc.subject_depth), sc.project(x1, y1, sc.subject_depth)
+    return abs(b - a) / sc.H
+
+
 def resolve_matches(film, build_scene, pal, fps=24):
     """For every scene with "match": {"anchor": name}, offset its opening camera so that anchor sits where the same
     anchor sat at the end of the previous scene (same screen position, same zoom). Returns a new film dict and a
@@ -427,7 +497,7 @@ def resolve_matches(film, build_scene, pal, fps=24):
         a = build_scene(scenes[i - 1], pal, film.get("seed", 0), fps)
         b = build_scene(scenes[i], pal, film.get("seed", 0), fps)
         if name not in a.anchors or name not in b.anchors:
-            report.append((scenes[i]["id"], None, None))
+            report.append((scenes[i]["id"], None, None, [None, None], ["anchor missing on one side"]))
             continue
         a.cam = a.camera_at(a.dur)
         pa = a.project(*a.anchors[name][0](a.dur), a.anchors[name][1])
@@ -445,7 +515,18 @@ def resolve_matches(film, build_scene, pal, fps=24):
         b2 = build_scene(scenes[i], pal, film.get("seed", 0), fps)
         b2.cam = b2.camera_at(0.0)
         pb2 = b2.project(*b2.anchors[name][0](0.0), b2.anchors[name][1])
-        report.append((scenes[i]["id"], round(err0, 1), round(math.hypot(pa[0] - pb2[0], pa[1] - pb2[1]), 1)))
+        shares = [_subject_share(a, a.dur), _subject_share(b2, 0.0)]
+        if shares[1] and shares[1] > MATCH_SHARE[1] and z0 > 1.0:     # framing first: back the opening zoom off
+            z1 = max(1.0, z0 * MATCH_SHARE[1] / shares[1])
+            lead["from"] = dict(lead["from"], zoom=round(z1, 3), x=round(dx * z0 / z1, 2), y=round(dy * z0 / z1, 2))
+            b2 = build_scene(scenes[i], pal, film.get("seed", 0), fps)
+            b2.cam = b2.camera_at(0.0)
+            pb2 = b2.project(*b2.anchors[name][0](0.0), b2.anchors[name][1])
+            shares[1] = _subject_share(b2, 0.0)
+        warn = [f"{side} {sh:.0%}" for side, sh in zip(("out", "in"), shares)
+                if sh is not None and not MATCH_SHARE[0] <= sh <= MATCH_SHARE[1]]
+        report.append((scenes[i]["id"], round(err0, 1), round(math.hypot(pa[0] - pb2[0], pa[1] - pb2[1]), 1),
+                       [None if x is None else round(x, 3) for x in shares], warn))
     return dict(film, scenes=scenes), report
 
 

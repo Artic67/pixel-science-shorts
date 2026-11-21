@@ -11,6 +11,7 @@ behind the exact number."""
 import json
 import math
 import subprocess
+from pathlib import Path
 
 import numpy as np
 
@@ -68,9 +69,12 @@ class Clip:
             for fr, items in (c.scenes[sid][1].get("text_log") or {}).items():
                 for nid, box, text in items:
                     labels.append((f0 + int(fr), tuple(box), text, sid))
-        return cls(c.final, c.pal, c.fps, clean=c.clean, spans=spans, hard_cuts=hard, captions=caption_track(c.tl, c.film),
+        clip = cls(c.final, c.pal, c.fps, clean=c.clean, spans=spans, hard_cuts=hard, captions=caption_track(c.tl, c.film),
                    metas={sid: m for sid, (_, m) in c.scenes.items()}, film=c.film, cap_rows=rows, labels=labels, mp4=mp4,
                    duration=c.tl["duration"])
+        mc = Path(c.dir) / "build" / "match_cuts.json"
+        clip.match_report = json.loads(mc.read_text(encoding="utf-8"))["scenes"] if mc.exists() else None
+        return clip
 
     @classmethod
     def from_mp4(cls, mp4, pal, cap_rows=(37, 91), max_s=None):
@@ -198,27 +202,75 @@ def still_windows(series, fps, cuts=(), freeze=None, frac=ALIVE_FRAC):
 
 
 def g38_aliveness(clip):
+    """Structured motion (phase 4): no stretch of STRUCT_RUN_S or more where every 1 s window has under STRUCT_LEVEL of
+    the picture in coherent moving regions (noise, rain streaks and flicker do not count); 2 or more declared
+    continuous layers per shot, and every declared kit or particle layer moves when drawn alone. One declared freeze
+    of 0.5 s or less is exempt."""
     fz = clip.film.get("freeze")
     bad_freeze = bool(fz) and (not isinstance(fz, dict) or float(fz.get("dur", 0)) > FREEZE_MAX_S)
     frames = clip.clean if clip.clean is not None else clip.final
-    rows = None if clip.clean is not None else clip.cap_rows
-    series = changed_series(frames, clip.fps, rows)
-    low = still_windows(series, clip.fps, clip.cuts, fz if not bad_freeze else None)
-    layer_rows, short = [], []
+    skip = 0 if clip.clean is not None else clip.cap_rows[1]
+    lum = clip.L(frames)
+    ser = structured_series(lum, clip.fps, skip)
+    runs, worst = still_runs(ser, clip.fps, clip.cuts, fz if not bad_freeze else None)
+    layer_rows, short, dead = [], [], []
     if clip.metas:
         from .refkit import continuous_layers
         for sid, _, _ in clip.spans:
-            n, names = continuous_layers(clip.metas.get(sid, {}))
+            m = clip.metas.get(sid, {})
+            n, names = continuous_layers(m)
             layer_rows.append((sid, n))
             if n < ALIVE_LAYERS:
                 short.append((sid, names))
-    ok = not low and not short and not bad_freeze
-    minwin = _min_window(series, clip.fps, clip.cuts)
-    det = (f"lowest 1 s window {minwin * 100:.3f}% changed per 0.1 s (need {ALIVE_FRAC * 100:.1f}%)"
-           + (f"; still windows (s, %): {low[:8]}" if low else "")
+            # a declared kit layer that does not move fails; an archetype system at 0 is switched off by a param
+            dead += [(sid, k) for k, v in (m.get("layer_motion") or {}).items() if v <= 0 and k.startswith(("amb_", "particles:amb"))]
+    ok = not runs and not short and not dead and not bad_freeze
+    det = (f"longest still stretch {worst:.1f} s (structured motion under {STRUCT_LEVEL * 100:g}% in every 1 s window; fail at {STRUCT_RUN_S:g} s)"
+           + (f"; still stretches (from s, length s): {runs[:6]}" if runs else "")
            + (f"; continuous layers per shot: {layer_rows} (need {ALIVE_LAYERS})" if layer_rows else "; layers not declared (file only)")
-           + (f"; short of layers: {short}" if short else "") + ("; declared freeze over 0.5 s" if bad_freeze else ""))
-    return _r(ok, det, "hard", still=low[:20], layers=layer_rows, min_window_pct=round(minwin * 100, 4))
+           + (f"; short of layers: {short}" if short else "") + (f"; declared layers that do not move: {dead}" if dead else "")
+           + ("; declared freeze over 0.5 s" if bad_freeze else ""))
+    return _r(ok, det, "hard", still_runs=runs[:20], layers=layer_rows, dead_layers=dead, longest_still_s=round(worst, 2))
+
+
+def still_runs(ser, fps, cuts=(), freeze=None):
+    """[(start s, length s)] of stretches of STRUCT_RUN_S or more whose 1 s windows (0.5 s step) all sit under
+    STRUCT_LEVEL; windows that touch a cut or the declared freeze end a stretch. -> (runs, longest length)."""
+    s = ser.copy()
+    for c in cuts:
+        s[max(0, c - 1):c + 2] = np.inf                  # a cut is motion: it ends a still stretch
+    if freeze:
+        a, b = int(freeze["t"] * fps), int((freeze["t"] + freeze["dur"]) * fps)
+        s[a:b] = np.inf
+    win, step = int(round(fps)), max(1, int(round(fps)) // 2)
+    starts = list(range(0, len(s) - win + 1, step))
+    low = []
+    for i in starts:
+        seg = s[i:i + win]
+        low.append(bool(not np.isinf(seg).any() and np.isfinite(seg).sum() > win // 3 and np.nanmean(seg) < STRUCT_LEVEL))
+    runs, cur, best = [], None, 0.0
+    for k, (i, lw) in enumerate(zip(starts, low)):
+        if lw and cur is None:
+            cur = k
+        if (not lw or k == len(low) - 1) and cur is not None:
+            end = k if not lw else k + 1
+            length = (end - cur - 1) * step / fps + win / fps
+            best = max(best, length)
+            if length >= STRUCT_RUN_S:
+                runs.append((round(starts[cur] / fps, 1), round(length, 1)))
+            cur = None
+    return runs, best
+
+
+def w5_pixel_change(clip):
+    """The phase 3 raw changed-pixel windows, kept as a warning: rain and noise can satisfy it."""
+    frames = clip.clean if clip.clean is not None else clip.final
+    rows = None if clip.clean is not None else clip.cap_rows
+    series = changed_series(frames, clip.fps, rows)
+    low = still_windows(series, clip.fps, clip.cuts, clip.film.get("freeze"))
+    minwin = _min_window(series, clip.fps, clip.cuts)
+    return _r(not low, f"lowest 1 s window {minwin * 100:.3f}% raw changed pixels per 0.1 s (flag under {ALIVE_FRAC * 100:.1f}%)", "warn",
+              min_window_pct=round(minwin * 100, 4))
 
 
 def _min_window(series, fps, cuts):
@@ -228,6 +280,62 @@ def _min_window(series, fps, cuts):
     win = int(round(fps))
     vals = [np.nanmean(s[i:i + win]) for i in range(0, len(s) - win + 1, max(1, win // 2)) if np.isfinite(s[i:i + win]).sum() >= win // 3]
     return float(min(vals)) if vals else float("nan")
+
+
+# ------------------------------------------------------------------ G38 structured motion (phase 4)
+STRUCT_T = 0.04               # luma change (0..1) of a blurred 4x4 cell that counts
+STRUCT_LAG_S = 0.25
+STRUCT_LEVEL = 0.003          # share of cells in coherent moving regions (calibrated, docs/refstudy_phase4.md)
+STRUCT_RUN_S = 5.0            # a still stretch this long fails (calibrated: fails the draft hold of 5.5 s; see docs)
+
+
+def _blocks(lum, k=4):
+    H, W = lum.shape[-2:]
+    H2, W2 = H - H % k, W - W % k
+    return lum[..., :H2, :W2].reshape(*lum.shape[:-2], H2 // k, k, W2 // k, k).mean((-3, -1))
+
+
+def _blur3(a):
+    p = np.pad(a, [(0, 0)] * (a.ndim - 2) + [(1, 1), (1, 1)], mode="edge")
+    return sum(p[..., dy:dy + a.shape[-2], dx:dx + a.shape[-1]] for dy in range(3) for dx in range(3)) / 9.0
+
+
+def _open2(m):
+    """2x2 opening: keeps changed regions at least 2x2 cells (8x8 logical px), drops lines and specks."""
+    e = m[..., :-1, :-1] & m[..., 1:, :-1] & m[..., :-1, 1:] & m[..., 1:, 1:]
+    out = np.zeros_like(m)
+    out[..., :-1, :-1] |= e
+    out[..., 1:, :-1] |= e
+    out[..., :-1, 1:] |= e
+    out[..., 1:, 1:] |= e
+    return out
+
+
+def _dilate1(m):
+    out = m.copy()
+    out[..., 1:, :] |= m[..., :-1, :]
+    out[..., :-1, :] |= m[..., 1:, :]
+    out[..., :, 1:] |= m[..., :, :-1]
+    out[..., :, :-1] |= m[..., :, 1:]
+    return out
+
+
+def structured_series(lum, fps, skip_rows=0):
+    """Share of 4x4 cells (captions excluded) in a changed region of 2x2 cells or more whose change persists into the
+    next interval: noise, rain streaks and flicker do not count, moving objects and drifting layers do. -> array."""
+    lag = max(1, int(round(STRUCT_LAG_S * fps)))
+    b = _blocks(lum[:, skip_rows:])
+    if lum.dtype == np.uint8:
+        b = b / 255.0
+    b = _blur3(b)
+    n = len(b)
+    out = np.full(n, np.nan)
+    if n <= 2 * lag:
+        return out
+    m = _open2(np.abs(b[lag:] - b[:-lag]) > STRUCT_T)           # m[i]: change from i to i+lag
+    pers = m[:-lag] & _dilate1(m[lag:])                         # still changing over the next interval
+    out[2 * lag:] = pers.mean((1, 2))
+    return out
 
 
 # ------------------------------------------------------------------ G39 label legibility
@@ -607,6 +715,17 @@ def w4_cadence(clip):
               per_10s=round(v, 2))
 
 
+# ------------------------------------------------------------------ W6 match-cut framing
+def w6_match_framing(clip):
+    rep = getattr(clip, "match_report", None)
+    if not rep:
+        return _r(True, "no match cuts", "warn")
+    bad = [(r[0], r[4]) for r in rep if len(r) > 4 and r[4]]
+    rows = [(r[0], r[1], r[2], r[3] if len(r) > 3 else None) for r in rep]
+    return _r(not bad, f"match cuts (scene, anchor offset before, after px, subject height share out/in): {rows}; "
+              "want the subject 5 to 60% of frame height" + (f"; framing: {bad}" if bad else ""), "warn")
+
+
 # ------------------------------------------------------------------ run
 def run(clip, scale_gate=None):
     """All phase 3 gates. G41 (scale consistency against scale.json) is the existing scale_measure gate; when a
@@ -614,12 +733,14 @@ def run(clip, scale_gate=None):
     out = {
         "G37_caption_start": g37_caption_start(clip),
         "G38_aliveness": g38_aliveness(clip),
+        "W5_pixel_change": w5_pixel_change(clip),
         "G39_label_legibility": g39_labels(clip),
         "G40_tiled_sprites": g40_tiles(clip),
         "W1_grid_fidelity": w1_grid(clip),
         "W2_cut_flash": w2_flash(clip),
         "W3_glow_style": w3_glow(clip),
         "W4_caption_cadence": w4_cadence(clip),
+        "W6_match_framing": w6_match_framing(clip),
     }
     if clip.metas:
         from .scalegate import g42

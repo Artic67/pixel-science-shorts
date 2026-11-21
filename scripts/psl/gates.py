@@ -33,6 +33,8 @@ class Ctx:
         self.pal = Palette()
         self.p = preset()
         self.p["caption"] = caption_cfg(film)
+        from .refkit import preset_light
+        self.p["light"] = preset_light(film, self.p["light"])        # dark-key declares its own brightness floors
         self.luma_lut = (self.pal.rgb.astype(np.float32) @ LUMA)
         self.scenes = {}
         for s in tl["scenes"]:
