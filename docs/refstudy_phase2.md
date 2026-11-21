@@ -23,20 +23,22 @@ Scripts: `scripts/refstudy/vision_pack.py`, `vision_compose.py`, `review_schema.
 | at cuts | hard cut 13, match cut 13, flash 10, wipe 7, hit frame 4, scale pulse 2, shake 0 |
 | zoom | continuous push-in 13, pull-out 13, punch-in 6, pulse 1 |
 | text | accent word 14, replaced in place 14, label on object 12, number highlight 11; entry fade 10, hard cut 8, typewriter 2 |
-| glow | stepped rings 6, smooth additive 5 (4 on low-res sources), solid disc 2, none 1; radius median 42 px native (10 to 150) |
+| glow (reviewers; superseded, see correction) | stepped rings 6, smooth additive 5 (4 on low-res sources), solid disc 2, none 1; radius median 42 px native (10 to 150) |
 | steal (merged) | loop bookend 11, accent word in fixed caption 10, counter or gauge 9, scale reference 7, continuous scale zoom 7, constructed halo 4, warm-on-cool accent 4, A/B split 4, cutaway or magnifier 3, ambient layers 3, depth layering 3, flash hit frame 3 |
 | avoid (merged) | small or unbanded text 12, mixed or off-grid pixels 8, static holds 3, flat filler textures 2, too many scene changes 2 |
 
 Our 2 films: stepped or dithered halos of 110 to 120 px, no flash at cuts, no continuous push-in (punch-ins only).
 
 ## Answers (generic)
-1. **Low key and glow.** Near-black navy or indigo base with tinted shadows, never black. The lights are kept to one focal emitter and a horizon band, and one accent hue is shared by the light and the caption. Glow is built from 2 to 5 flat translucent rings with hard steps (median radius 42 px native), scaled up for flashes. The phase 1 glow metric misses stepped mid-value halos and must be fixed before use.
+Correction (phase 4): the ring-step detector (phase 3) finds the reference halos mostly smooth after platform compression, median radius 79 px at 1080 wide against 128 to 140 px in our films. The phase 2 reviewer tally (stepped in 6 of 14) disagrees with the corrected metric. Stepped glow and "smooth glow looks cheap" are style options, not findings.
+
+1. **Low key and glow.** Near-black navy or indigo base with tinted shadows, never black. The lights are kept to one focal emitter and a horizon band, and one accent hue is shared by the light and the caption. Reviewers described glow as 2 to 5 flat rings with hard steps; the corrected detector reads most reference halos as smooth after compression (see correction above).
 2. **Long takes.** At least 2 continuous layers at once (particles, drift, idle motion, loops), plus a live counter or gauge that moves and carries information. Proposed rule: keep the 4 s information-event gap (caption change, new element, labelled counter milestone; camera moves excluded). Add an aliveness check: at least 2 continuous layers per shot and no 1 s window below 0.2% changed pixels per 0.1 s.
 3. **Text without voice.** A fixed top slot with one accent word or number, replaced in place on the visual beat, about 2.6 changes per 10 s, present from 0 s. Labels on objects carry the diagram.
 4. **Grid.** The "chunkier grid" finding from phase 1 is not confirmed. Reviewer pixel estimates vary by up to 2x, and the phase 1 estimator may track tile periodicity. Backgrounds are richer and dithered, sprites flatter (3 to 8 colours), with rim or light edges rather than black outlines. Mixed grids are common, and reviewers call them cheap.
 5. **At cuts.** A match on the hero or the scale axis, often a pale flash of 1 to 3 frames; wipes (dither dissolve, line, circular mask) in half. No shake.
 6. **Zoom.** Mainly continuous push-ins and pull-out reveals across scale levels; punch-ins mainly as magnifier insets; pulses rare.
-7. **Cheap.** Tiny or low-contrast labels over busy art, off-grid rendering (quantised 3D, smooth inserts, halftone, translucent overlays), smooth blurred glow, large flat surfaces, static diagram holds, tiled identical sprites.
+7. **Cheap.** Tiny or low-contrast labels over busy art, off-grid rendering (quantised 3D, smooth inserts, halftone, translucent overlays), large flat surfaces, static diagram holds, tiled identical sprites.
 
 ## Top 10 technique cards
 | # | technique | parameters seen | observable test | derivative risk |
@@ -47,7 +49,7 @@ Our 2 films: stepped or dithered halos of 110 to 120 px, no flash at cuts, no co
 | 4 | Continuous push or pull across scale levels | 2 to 8 s per move | zoom_share ≥ 0.11; ≥ 1 zoom of 1.5 s or more crossing a scale label | low |
 | 5 | Scale reference device | a known object beside the subject, or a labelled ladder | declared in the storyboard; reads on mute | low |
 | 6 | Flash at the key cut | 1 to 3 pale frames, onset-synced | luminance spike ≥ 0.25 at ≥ 1 cut; ≥ 60% of cuts within 80 ms of an onset | low |
-| 7 | Stepped-ring glow | 2 to 5 flat rings, hard steps, radius 10 to 150 px | radial-profile plateau detector ≥ 2 steps | low |
+| 7 | Stepped-ring glow (style option, not a finding) | 2 to 5 flat rings, hard steps, radius in logical px | ring-step detector (informational W3) | low |
 | 8 | Layered ambient motion | ≥ 2 layers per shot | hold share ≤ 0.04; every 1 s window ≥ 0.2% change | low |
 | 9 | Low key with tinted shadows and one accent | mid luminance about 0.28, shadow p2 about 0.02 | lum_mid ≤ 0.34; shadow chroma ≥ 5 | high if copied whole: keep our own hues |
 | 10 | A/B split or cutaway with magnifier inset | inset 25 to 30% of width, labels ≥ 12 px | declared device; OCR label height ≥ 12 px at 540 | low |

@@ -118,7 +118,7 @@ found no link between any visual metric and views. The default palette and the 2
 | `cuts.flash` | film | pale flash on hard cuts, `{"frames": 1..3, "color": name}`; on by default, `false` turns it off |
 | `freeze` | film | one declared still of at most 0.5 s, `{"t": s, "dur": s}`, exempt from the aliveness gate |
 | `ambient` | scene | continuous layers: `particles`, `drift`, `gauge` (bar, no digits, steps every 0.17 to 0.5 s), `idle` (subject bob). Each shot needs 2 or more continuous layers counting the archetype's own |
-| `glow` | scene | stepped halo `[{"at": anchor, "radius": logical px, "steps": 2..5, "dither_edge": true}]`; smooth glow is not offered |
+| `glow` | scene | stepped halo `[{"at": anchor, "radius": logical px, "steps": 2..5, "dither_edge": true}]`, a style option (reference halos read smooth after platform compression; theirs median 79 px at 1080 wide, ours 128 to 140 px) |
 | `zoom_macro` | scene | `{"dir": "push" or "pull", "t": [t0, t1], "zoom": [1, 2], "anchor": name}`: a continuous eased zoom of 1.5 s or more with a screen-fixed scale bar that steps through 1, 2, 5 x 10^k (needs a scene ruler or `px_per_m`) |
 | `match` | scene | `{"anchor": name}`: the opening camera puts that anchor where it was at the end of the previous scene, then settles; `{"axis": "scale"}` keeps the scale bar as the shared element |
 | `grid_px` | scene | declares a chunkier grid for the whole scene (warning W1 checks it); the base grid stays 1 |

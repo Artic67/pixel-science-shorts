@@ -42,7 +42,7 @@ The cloud film's powers-of-ten code did not exist (revision RD was never done), 
 | G41 scale consistency | hard | kept as the existing `scale_measure` gate (cloud revision), not duplicated | 10% | existing |
 | W1 grid_fidelity | warn | share of output pixels equal to the 4x4 block upsample; scenes declaring `grid_px` checked at their grid | 0.98 | proposal |
 | W2 cut_flash | warn | flash (peak luma 0.10 over the incoming shot) on hard cuts | 60% of hard cuts | phase 2: flash in 10 of 14 |
-| W3 glow_style | warn | ring-step detector around bright points: smooth falloff or more than 6 steps | flag | detector below |
+| W3 glow_style | info | ring-step detector around bright points: smooth falloff or more than 6 steps | flag | detector below |
 | W4 caption_cadence | warn | caption changes per 10 s | 2.0 to 3.5 | references IQR 2.3 to 2.9 |
 
 Unit tests: `tests/test_refgates.py` (17, synthetic pass and fail frames for every gate and the detector) and
@@ -61,11 +61,12 @@ smooth halos and against phase 2 reviewer radius estimates. It was not checked f
 | halo radius at 1080 wide | median 79 px (IQR 67 to 103) | 140, 128 px |
 | phase 1 glow metric (retired) | 0.09 | -0.02, 0.01 |
 
+Correction (phase 4): the ring-step detector (phase 3) finds the reference halos mostly smooth after platform compression, median radius 79 px at 1080 wide against 128 to 140 px in our films. The phase 2 reviewer tally (stepped in 6 of 14) disagrees with the corrected metric. Stepped glow and "smooth glow looks cheap" are style options, not findings.
+
 Correction to phase 2: at the file level the references' halos read mostly as smooth falloff (93% of videos have
 more smooth than stepped halos), including the 12 full-resolution sources. Phase 2 reviewers called 6 of 14 stepped.
 Compression and upscaling soften hard rings, so the detector cannot tell a soft-rendered ring from a smooth glow.
-Our halos are larger and more often stepped than the references'. Stepped glow (A2) stays a style choice; W3 is only
-a warning. Neither halo kind nor radius correlates with views per day (rho -0.04 and -0.26, n = 54).
+Our halos are larger and more often stepped than the references'. Stepped glow (A2) is a style option; W3 is informational. Neither halo kind nor radius correlates with views per day (rho -0.04 and -0.26, n = 54).
 
 ## Calibration notes
 

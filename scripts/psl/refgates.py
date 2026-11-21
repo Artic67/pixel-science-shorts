@@ -702,8 +702,8 @@ def w3_glow(clip):
         rows.append((sid, kinds))
         if any(g["kind"] in ("smooth", "many") for g in gl):
             bad.append(sid)
-    return _r(not bad, f"halos per shot (kind:steps@radius px): {rows}" + (f"; smooth or over {GLOW_MAX_STEPS} steps in {bad}" if bad else ""),
-              "warn", rows=rows)
+    return _r(not bad, f"halos per shot (kind:steps@radius px): {rows}" + (f"; smooth or over {GLOW_MAX_STEPS} steps in {bad}" if bad else "")
+              + " (informational: glow style is a style option, not a finding)", "info", rows=rows)
 
 
 # ------------------------------------------------------------------ W4 caption cadence

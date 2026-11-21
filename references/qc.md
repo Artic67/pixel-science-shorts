@@ -108,7 +108,7 @@ Thresholds and their evidence are in `docs/refstudy_phase3.md`; those marked pro
 | G41 scale consistency | the existing `scale_measure` gate | 10% | art director |
 | W1 grid_fidelity | output pixels equal to the 4x4 block upsample; scenes with `grid_px` at their grid | 0.98 | engine |
 | W2 cut_flash | flash on hard cuts (`cuts.flash`) | 60% | engine |
-| W3 glow_style | ring-step detector: smooth falloff or more than 6 steps around bright points | flag | archetype code |
+| W3 glow_style (informational) | ring-step detector: smooth falloff or more than 6 steps around bright points; a style option, not a finding (reference halos read smooth after compression) | info | none |
 | W4 caption_cadence | caption changes per 10 s | 2.0 to 3.5 | writer |
 
 The 4 s information-event gate (`visual_events`) is unchanged. Gates for a cut whose film.json is gone:
