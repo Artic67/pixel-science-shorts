@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "refstudy vision review v1",
+  "type": "object",
+  "required": ["id", "low_resolution_source", "items", "observations", "cheap", "steal", "avoid"],
+  "additionalProperties": false,
+  "$defs": {
+    "item": {
+      "type": "object",
+      "required": ["score", "evidence"],
+      "additionalProperties": false,
+      "properties": {
+        "score": {"oneOf": [{"type": "integer", "minimum": 1, "maximum": 5}, {"const": "n/a"}]},
+        "evidence": {"type": "array", "maxItems": 2, "items": {"type": "string", "maxLength": 240}}
+      }
+    },
+    "note": {"type": "string", "maxLength": 400}
+  },
+  "properties": {
+    "id": {"type": "string", "pattern": "^v[0-9]{2}$"},
+    "low_resolution_source": {"type": "boolean"},
+    "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["depth", "light", "palette", "pixel_craft", "animation", "camera", "typography", "clarity_on_mute"],
+      "properties": {
+        "depth": {"$ref": "#/$defs/item"}, "light": {"$ref": "#/$defs/item"}, "palette": {"$ref": "#/$defs/item"},
+        "pixel_craft": {"$ref": "#/$defs/item"}, "animation": {"$ref": "#/$defs/item"}, "camera": {"$ref": "#/$defs/item"},
+        "typography": {"$ref": "#/$defs/item"}, "clarity_on_mute": {"$ref": "#/$defs/item"}
+      }
+    },
+    "observations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key_and_value", "glow", "continuous_motion", "text_staging", "cut_events", "zoom_types", "sprites_and_grid"],
+      "properties": {
+        "key_and_value": {"$ref": "#/$defs/note"},
+        "glow": {
+          "type": "object", "additionalProperties": false,
+          "required": ["method", "radius_px", "falloff", "notes"],
+          "properties": {
+            "method": {"enum": ["dithered", "stepped_rings", "smooth_additive", "solid_disc", "none", "unclear"]},
+            "radius_px": {"oneOf": [{"type": "number"}, {"const": "n/a"}]},
+            "falloff": {"enum": ["hard", "stepped", "smooth", "n/a"]},
+            "notes": {"$ref": "#/$defs/note"}
+          }
+        },
+        "continuous_motion": {
+          "type": "object", "additionalProperties": false, "required": ["devices", "notes"],
+          "properties": {
+            "devices": {"type": "array", "items": {"enum": ["ambient_loop", "particles", "slow_zoom", "parallax_drift", "idle_sprite_motion", "light_flicker", "counter_or_gauge", "orbit_or_rotation", "none_visible"]}},
+            "notes": {"$ref": "#/$defs/note"}
+          }
+        },
+        "text_staging": {
+          "type": "object", "additionalProperties": false, "required": ["entry", "exit", "emphasis", "notes"],
+          "properties": {
+            "entry": {"type": "array", "items": {"enum": ["hard_cut", "typewriter", "fade", "slide", "pop_scale", "unclear"]}},
+            "exit": {"type": "array", "items": {"enum": ["hard_cut", "fade", "slide", "replaced_in_place", "unclear"]}},
+            "emphasis": {"type": "array", "items": {"enum": ["accent_colour_word", "size", "label_on_object", "number_highlight", "none"]}},
+            "notes": {"$ref": "#/$defs/note"}
+          }
+        },
+        "cut_events": {
+          "type": "object", "additionalProperties": false, "required": ["devices", "notes"],
+          "properties": {
+            "devices": {"type": "array", "items": {"enum": ["hard_cut", "hit_frame", "flash", "shake", "scale_pulse", "wipe", "match_cut", "unclear"]}},
+            "notes": {"$ref": "#/$defs/note"}
+          }
+        },
+        "zoom_types": {
+          "type": "object", "additionalProperties": false, "required": ["types", "notes"],
+          "properties": {
+            "types": {"type": "array", "items": {"enum": ["continuous_push_in", "punch_in", "pulse", "pull_out", "none_visible"]}},
+            "notes": {"$ref": "#/$defs/note"}
+          }
+        },
+        "sprites_and_grid": {"$ref": "#/$defs/note"}
+      }
+    },
+    "cheap": {"type": "array", "maxItems": 6, "items": {"type": "object", "additionalProperties": false, "required": ["what", "why"],
+              "properties": {"what": {"type": "string", "maxLength": 160}, "why": {"type": "string", "maxLength": 200}}}},
+    "steal": {"type": "array", "maxItems": 6, "items": {"type": "object", "additionalProperties": false, "required": ["name", "parameters"],
+              "properties": {"name": {"type": "string", "maxLength": 80}, "parameters": {"type": "string", "maxLength": 240}}}},
+    "avoid": {"type": "array", "maxItems": 4, "items": {"type": "object", "additionalProperties": false, "required": ["name", "why"],
+              "properties": {"name": {"type": "string", "maxLength": 80}, "why": {"type": "string", "maxLength": 200}}}}
+  }
+}
