@@ -24,7 +24,41 @@ PARAMS = {
     "boats": (4, "number of boats, 0 to 4"),
     "stars": (0.6, "star density 0..1"),
     "glow": (0.7, "strength of the Sun or Moon glow (animatable)"),
+    "damper_inset": (False, "round inset beside the tower top: a sphere hung inside it swinging from a rest mark, with a swing bracket"),
+    "inset_ball_m": (5.5, "damper_inset: sphere diameter in metres"),
+    "inset_travel_m": (1.0, "damper_inset: swing from rest in metres (the bracket length)"),
+    "inset_ppm": (6.0, "damper_inset: px per metre inside the inset (one shared scale for sphere and swing)"),
+    "inset_period_s": (6.6, "damper_inset: swing period in seconds"),
+    "inset_style": ("round", "damper_inset: round (small round inset) or panel (large panel, >= 40% of the frame width, "
+                             "with a 1 m ruler, a 1.7 m person on the deck and a record mark that stays once the sphere "
+                             "reaches full travel; all at inset_ppm)"),
+    "inset_peak_s": (2.4, "damper_inset panel: film second when the sphere reaches full travel"),
+    "inset_in_s": (0.5, "damper_inset panel: film second the panel opens"),
+    "tower_style": ("box", "box (generic lit tower) or stepped (teal tower of flared stacked sections, Taipei-like)"),
+    "violet_storm": (False, "tod storm only: blue-violet storm sky, clouds and water instead of neutral greys"),
 }
+VIOLET_STORM_SKY = [(0.0, "indigo"), (0.3, "violet0"), (0.6, "violet1"), (0.85, "mauve"), (1.0, "rose")]
+VIOLET_STORM_TONES = ("grey4", "mauve", "violet1", "mauve", "violet1", "violet1")
+
+
+def _stepped_tower(cv, cx, base, h):
+    """Teal tower of flared stacked sections on a slate podium with a spire, base at y = base, h px to the tip."""
+    s = h / 356.0
+    segs = [(0, 30, 40, 36, "slate3"), (30, 132, 22, 19, "teal")]
+    y = 132
+    for _ in range(8):
+        segs.append((y, y + 17, 17, 23, "teal"))
+        y += 17
+    segs += [(y, y + 14, 15, 12, "teal"), (y + 14, y + 26, 9, 7, "slate3")]
+    roof = y + 26
+    for y0, y1, w0, w1, col in segs:
+        a, b = base - y0 * s, base - y1 * s
+        cv.poly([(cx - w0 * s, a), (cx + w0 * s, a), (cx + w1 * s, b), (cx - w1 * s, b)], col, outline="slate1")
+        cv.line([(cx + w0 * s - 1, a - 1), (cx + w1 * s - 1, b + 1)], "sky")
+        if col == "teal" and y1 - y0 < 30:
+            cv.line([(cx - w0 * s + 1, a - 1), (cx + w0 * s - 1, a - 1)], "blue1")
+    cv.line([(cx, base - roof * s), (cx, base - h)], "grey4")
+    cv.px(cx, base - h, "red")
 CAMERAS = {
     "wide_push": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": 6, "zoom": 1.0}, "to": {"x": 4, "y": -6, "zoom": 1.14}, "ease": "inout"}],
     "pan_right": [{"f0": 0, "f1": 1, "from": {"x": -34, "y": 0, "zoom": 1.0}, "to": {"x": 34, "y": 0, "zoom": 1.0}, "ease": "inout"}],
@@ -41,6 +75,9 @@ def build(sc):
     P, pal = sc.P, sc.pal
     tod = P("tod")
     tones = props.SKY_TONES[tod]
+    vstorm = tod == "storm" and bool(P("violet_storm"))
+    if vstorm:
+        tones = VIOLET_STORM_TONES
     dark = tod in ("dusk", "night", "storm")
     rng = sc.rng("town")
     subject = P("subject")
@@ -48,7 +85,10 @@ def build(sc):
     clock_x, clock_h = 58, 104
     lh_x = 232
 
-    sc.layer("sky", lambda cv, t: props.sky(cv, tod, -48, HORIZON + 2), depth=0.0)
+    if vstorm:
+        sc.layer("sky", lambda cv, t: cv.vgrad(-cv.ox, -48, cv.w, HORIZON + 50, VIOLET_STORM_SKY), depth=0.0)
+    else:
+        sc.layer("sky", lambda cv, t: props.sky(cv, tod, -48, HORIZON + 2), depth=0.0)
     sc.kind("sky gradient")
     if dark and P("stars") > 0:
         sc.particles("stars", (-40, -40, 350, 250), int(90 * P("stars")), vel=(0, 0), life=9.0, colors=("cream1", "blue1"),
@@ -129,7 +169,9 @@ def build(sc):
         props.town(cv, rng, 236, 316, HORIZON - 4, 8, 16)
         for x in range(-44, 318, 23):
             cv.rect(x, HORIZON + 1, 2, 4, "soot")
-        if tower_h:
+        if tower_h and P("tower_style") == "stepped":
+            _stepped_tower(cv, tower_x + 11, HORIZON - 4, tower_h)
+        elif tower_h:
             props.tower(cv, tower_x, HORIZON - 4, 22, tower_h, body="violet1" if dark else "blue0",
                         edge="orange" if tod in ("dusk", "dawn") else "cream0", rng=rng)
         if subject == "clock":
@@ -238,6 +280,9 @@ def build(sc):
     sc.kind("foreground rock", "pier", "pier lamp")
     sc.light((47, 387), 24, "gold", 0.7, depth=1.3, flicker=0.1)
 
+    if P("damper_inset") and tower_h:
+        _damper_inset(sc, (tower_x + 11, HORIZON - 4 - tower_h))
+
     sc.particles("motes", (60, 190, 240, 110), 26, vel=(3, -4), life=6.0,
                  colors=("gold", "cream1", "gold") if tod in ("dusk", "dawn") else ("blue1", "cream1"),
                  sway=(3, 0.3), depth=0.6, twinkle=0.3)
@@ -262,3 +307,111 @@ def build(sc):
         sc.anchor("subject", sc.anchors[subject][0], 0.04)
     for i, (x, y, kind) in enumerate(spots):
         sc.inside(f"boat{i}", lambda t, x=x, y=y: (x - 40, y - 16, x + 40, y + 2), (-60, HORIZON, 340, 480))
+
+
+def _damper_inset(sc, top):
+    """A round inset next to the tower top: the sphere hangs on cables and swings from a dashed rest mark; a bracket
+    under it spans the swing. Sphere and bracket share one px-per-metre (inset_ppm) and are declared as sizes."""
+    P = sc.P
+    if P("inset_style") == "panel":
+        return _damper_panel(sc, top)
+    ppm = float(P("inset_ppm"))
+    d_px, s_px = float(P("inset_ball_m")) * ppm, float(P("inset_travel_m")) * ppm
+    cx, cy, R = top[0] + 66, top[1] + 52, 34
+    T = float(P("inset_period_s"))
+
+    def inset(cv, t):
+        off = s_px * math.sin(2 * math.pi * t / T)
+        cv.line([(top[0] + 3, top[1] + 3), (cx - R * 0.7, cy - R * 0.7)], "cream0")         # leader to the tower top
+        cv.ellipse(cx, cy, R + 2, R + 2, "slate0")
+        cv.ellipse(cx, cy, R, R, "taupe", outline="cream1")
+        cv.ellipse(cx, cy + 10, R - 6, R - 14, "grey1")                                     # floor in shadow
+        cv.rect(cx - 22, cy - 24, 44, 4, "slate2")                                          # beam the cables hang from
+        cv.rect(cx - 22, cy - 24, 44, 1, "grey4")
+        r = d_px / 2
+        by = cy + 2
+        for o in (-6, 6):
+            cv.line([(cx + o, cy - 20), (cx + off + o * 0.8, by - r + 2)], "slate1")
+        for yy in range(int(cy - 14), int(cy + 22), 4):                                    # dashed rest mark
+            cv.px(cx, yy, "cream1")
+            cv.px(cx, yy + 1, "cream1")
+        props.sphere(cv, cx + off, by, r, seed=7, land=("gold", "ochre", "brown"), sea=("gold", "ochre", "brown"),
+                     land_share=0.2, scale=4)
+        y = cy + 24                                                                       # swing bracket, rest to max
+        cv.line([(cx, y), (cx + s_px, y)], "gold")
+        cv.line([(cx, y - 2), (cx, y + 2)], "gold")
+        cv.line([(cx + s_px, y - 2), (cx + s_px, y + 2)], "gold")
+    sc.layer("damper_inset", inset, depth=0.7, static=False)
+    sc.light((cx, cy - 10), 30, "gold", 0.5, depth=0.7)
+    sc.size("damper sphere diameter (inset)", float(P("inset_ball_m")), d_px, "inset")
+    sc.size("sphere swing from rest (inset bracket)", float(P("inset_travel_m")), s_px, "inset")
+    sc.kind("damper inset", "inset sphere", "swing bracket")
+    sc.secondary("inset sphere swing")
+    sc.anchor("inset", (cx, cy), 0.7)
+
+
+def _damper_panel(sc, top):
+    """Large panel beside the tower: the sphere swings out to full travel against a 1 m ruler, a 1.7 m person stands on
+    the deck, and a record mark stays at full travel. One px-per-metre (inset_ppm) for sphere, ruler, swing and person."""
+    from psl.font import font
+    P = sc.P
+    ppm = float(P("inset_ppm"))
+    r = float(P("inset_ball_m")) * ppm / 2
+    s_px = float(P("inset_travel_m")) * ppm
+    hp = round(1.7 * ppm)
+    T, t_pk, t_in = float(P("inset_period_s")), float(P("inset_peak_s")), float(P("inset_in_s"))
+    pw, ph = 120, 136
+    x0, y0 = 270 - pw - 8, 104                       # panel box, right side, under the caption rows
+    cx = x0 + 10 + r                                 # sphere rest x
+    by = y0 + 14 + r + 6                             # sphere centre
+    deck = by + r + 8
+    ruler_y = deck + 10
+    pxp = x0 + pw - 10                               # person x
+
+    def off(t):                                      # swing: full travel (rightwards) at t_pk, period T
+        return s_px * math.cos(2 * math.pi * (t - t_pk) / T)
+
+    def panel(cv, t):
+        if t < t_in:
+            return
+        cv.line([(top[0] + 3, top[1] + 3), (x0, y0 + 20)], "cream0")                      # leader to the tower top
+        cv.rect(x0 - 2, y0 - 2, pw + 4, ph + 4, "slate0")
+        cv.vgrad(x0, y0, pw, ph, [(0.0, "ochre"), (0.5, "tan"), (1.0, "taupe")])
+        cv.frame(x0 - 1, y0 - 1, pw + 2, ph + 2, "cream1")
+        cv.rect(x0, y0 + 6, pw, 4, "slate2")                                                # beam
+        cv.rect(x0, y0 + 6, pw, 1, "grey4")
+        o = off(t)
+        for k in (-8, -3, 3, 8):                                                             # cables
+            cv.line([(cx + k, y0 + 10), (cx + o + k * 0.8, by - r + 3)], "slate1")
+        for yy in range(int(y0 + 12), int(deck), 4):                                       # dashed rest line
+            cv.rect(cx, yy, 1, 2, "cream1")
+        props.sphere(cv, cx + o, by, r, seed=7, land=("gold", "ochre", "brown"), sea=("gold", "ochre", "brown"),
+                     land_share=0.2, scale=4)
+        cv.rect(x0, deck, pw, 3, "slate1")                                                  # deck
+        cv.rect(x0, deck, pw, 1, "grey4")
+        props.human(cv, pxp, deck, hp, t, mode="idle", facing=-1)
+        reached = t >= t_pk - 0.05
+        mark = cx + s_px                                                                     # 1 m ruler from rest
+        cv.rect(cx, ruler_y, s_px + 1, 3, "cream1")
+        for k in range(11):
+            xx = round(cx + s_px * k / 10)
+            cv.rect(xx, ruler_y + 3, 1, 3 if k in (0, 5, 10) else 1, "cream1")
+        cv.text("0", cx, ruler_y + 8, color="cream1", outline="slate0", align="center")
+        cv.text("1 M", mark + 4, ruler_y - 1, color="cream1", outline="slate0")
+        if reached:                                                                          # record mark stays
+            cv.rect(round(mark), y0 + 12, 1, ruler_y - y0 - 12, "rust")
+            cv.poly([(mark, y0 + 12), (mark + 8, y0 + 15), (mark, y0 + 18)], "rust", outline="slate0")
+            w = font("label8").width("RECORD")
+            cv.text("RECORD", min(mark + 10, x0 + pw - w - 2), y0 + 12, color="rust", outline="slate0")
+    sc.layer("damper_inset", panel, depth=1.0, static=False)
+    sc.light((cx, y0 + 16), 40, "gold", 0.5)
+    sc.size("damper sphere diameter (inset)", float(P("inset_ball_m")), 2 * r, "inset")
+    sc.size("sphere swing from rest (inset ruler)", float(P("inset_travel_m")), s_px, "inset")
+    sc.size("person on the deck (inset)", 1.7, hp, "inset")
+    sc.kind("damper inset", "inset sphere", "swing ruler", "record mark", "inset person")
+    sc.secondary("inset sphere swing")
+    sc.event(t_in, "panel opens")
+    sc.event(t_pk, "record mark")
+    sc.anchor("inset", (x0 + pw / 2, y0 + ph / 2))
+    sc.anchor("record", (cx + s_px, y0 + 12))
+

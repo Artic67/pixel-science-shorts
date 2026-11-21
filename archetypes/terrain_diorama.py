@@ -1,11 +1,14 @@
 """Terrain diorama: landscape above, the ground cut open below, weather on top."""
 import math
 
+import numpy as np
+
 from psl import props, sims
 
 NAME = "terrain_diorama"
 DOC = ("A slice of land like a museum diorama: sky and clouds, hills, a cottage and trees on the surface, and the "
-       "ground cut open to show soil, rock and groundwater. Weather: rain. Subject raindrop: one drop falls from "
+       "ground cut open to show soil, rock and groundwater. One fair-weather cumulus casts a dithered shadow on "
+       "the land; a hazed far range adds depth. Weather: rain. Subject raindrop: one drop falls from "
        "the cloud to the ground, driven by ballistics with or without air drag; its speed is the simulated speed.")
 PARAMS = {
     "tod": ("day", "sky: day, dusk, dawn, night, storm"),
@@ -16,7 +19,9 @@ PARAMS = {
     "h0_m": (2000.0, "raindrop: height of the cloud base in metres"),
     "time_scale": (30.0, "simulated seconds per film second; a tag shows it when it is not 1"),
     "drop_px": (5, "raindrop: drawn radius in px (it is a symbol, real drops are millimetres)"),
-    "cloud": (True, "big rain cloud at the top"),
+    "cloud": (True, "one fair-weather cumulus (lit side toward the sun, flat shaded base, shadow on the land)"),
+    "cloud_x": (16, "left end of the cumulus base"),
+    "cloud_w": (150, "cumulus width in px"),
     "people": (1, "a figure by the cottage, 0 or 1"),
     "sun": (0.5, "sun glow strength (animatable)"),
 }
@@ -29,12 +34,12 @@ CAMERAS = {
 ANCHORS = ["subject", "drop", "cloud", "ground", "cottage", "person", "water_table"]
 VALUES = ["speed_ms", "speed_kmh", "altitude_m", "elapsed_s"]
 GROUND = 318
-CLOUD_Y = 128
+CLOUD_Y = 214                  # flat base of the cumulus
 
 
 def build(sc):
     sc.calm_y = 96
-    sc.lights(key='Sun or Moon high on the right', rim='pale light on the mountain ridge lines', practicals=['cottage window', 'Sun disc'])
+    sc.lights(key='low Sun at the upper right', rim='gold rim on the cumulus crown and the ridge lines', practicals=['cottage window', 'Sun disc'])
     P, pal = sc.P, sc.pal
     tod = P("tod")
     tones = props.SKY_TONES[tod]
@@ -50,25 +55,30 @@ def build(sc):
         sc.light((60, 120), 90, "blue1", 0.3, depth=0.03)
     sc.kind("sky gradient", "sun")
 
+    # far to near: hazed range (lighter, bluer, low contrast), snow range, thin far clouds, the cumulus, hills
+    sc.layer("haze_ridge", lambda cv, t: props.haze_ridge(cv, GROUND + 2, 138, sc.seed % 911 + 5, tod), depth=0.1)
+
     def far(cv, t):
         props.mountains(cv, GROUND + 2, 120, sc.seed % 977 + 2, tones[3], shade=tones[4], snow="cream1", lit="cream0")
     sc.layer("mountains", far, depth=0.2)
 
     def clouds(cv, t):
-        props.cloud_bank(cv, sc.rng("cl"), 150, 215, 5, tones[:3], 24, 60)
+        props.cloud_bank(cv, sc.rng("cl"), 236, 262, 3, tones[:3], 18, 40)
     sc.layer("clouds", clouds, depth=0.3, drift=(1.6, 0))
 
-    def raincloud(cv, t):
-        c = ("grey3", "slate3", "slate1") if tod != "night" else ("slate3", "slate1", "slate0")
-        for i, (x, w) in enumerate(((-30, 150), (70, 170), (190, 130))):
-            props.cloud(cv, x, CLOUD_Y - (i % 2) * 6, w, 30, *c)
-        cv.rect(-48, CLOUD_Y, cv.w, 5, c[2])
+    cx0, cw = float(P("cloud_x")), float(P("cloud_w"))
+    ch = cw * 0.56
+
+    def cumulus(cv, t):
+        props.cumulus(cv, cx0, CLOUD_Y, cw, ch, seed=41)
     if P("cloud"):
-        sc.layer("rain_cloud", raincloud, depth=0.45, drift=(0.6, 0))
-    sc.anchor("cloud", (135, CLOUD_Y), 0.45)
+        sc.layer("cumulus", cumulus, depth=0.42, drift=(0.5, 0))
+    sc.anchor("cloud", (cx0 + cw / 2, CLOUD_Y - ch * 0.45), 0.42)
 
     def hills(cv, t):
         top = props.mountains(cv, GROUND + 2, 44, sc.seed % 773 + 7, "green1", shade="green0", rough=0.6)
+        if P("cloud"):                                          # the cumulus shadow, offset away from the sun
+            props.dither_shadow(cv, cx0 + cw * 0.38, GROUND - 12, cw * 0.48, 16, "green0", keep=("green1", "green2"))
         r = sc.rng("ht")
         for _ in range(30):
             x = int(r.integers(-40, 300))
@@ -76,7 +86,7 @@ def build(sc):
             if y < GROUND - 4:
                 props.tree(cv, x, y + 6, 8, kind="pine")
     sc.layer("hills", hills, depth=0.55)
-    sc.kind("mountain", "snow cap", "cloud", "rain cloud", "hill", "pine")
+    sc.kind("haze ridge", "mountain", "snow cap", "cloud", "cumulus", "cloud shadow", "hill", "pine")
 
     cot = (58, GROUND)
 
@@ -88,6 +98,8 @@ def build(sc):
         for x in range(-48, 320, 3):
             if rng.random() < 0.5:
                 cv.px(x, GROUND - 1, "green2")
+        if P("cloud"):                                          # the shadow reaches the grass beyond the cottage
+            props.dither_shadow(cv, cx0 + cw * 0.55, GROUND + 3, cw * 0.32, 5, "green0", keep=("green1", "green2"))
         # strata
         layers = [(GROUND + 8, 26, "brown", ("umber", "ochre")), (GROUND + 34, 30, "ochre", ("tan", "brown")),
                   (GROUND + 64, 44, "slate3", ("slate2", "grey0")), (GROUND + 108, 110, "slate1", ("slate0", "slate2"))]
@@ -190,13 +202,32 @@ def build(sc):
         sc.layer("drop", draw_drop, depth=1.0, static=False)
         sc.kind("raindrop", "splash")
         sc.secondary("drop tail")
-        sc.subject(lambda t: (drop(t)[0] - r - 3, drop(t)[1] - r - 8, drop(t)[0] + r + 3, drop(t)[1] + r + 3))
+        def tail_px(t):
+            return min(26, 3 + sim.at(t * ts, "speed") * 0.35)
+
+        # the subject box covers the drop and the tail actually drawn (a slow cloud droplet has almost none)
+        sc.subject(lambda t: (drop(t)[0] - r - 3, drop(t)[1] - r - tail_px(t) - 1, drop(t)[0] + r + 3, drop(t)[1] + r + 3))
         sc.inside("drop", lambda t: (drop(t)[0] - r, drop(t)[1] - r, drop(t)[0] + r, drop(t)[1] + r), (0, CLOUD_Y, 270, GROUND + 1))
     else:
         sc.anchor("subject", (cot[0], GROUND - 12) if subject == "cottage" else (135, GROUND))
         sc.subject((cot[0] - 18, GROUND - 32, cot[0] + 18, GROUND) if subject == "cottage" else (60, GROUND - 60, 210, GROUND + 60))
 
     def fore(cv, t):
+        # Corner bushes in home-view pixels (frame rows 0..480 at rest). Tall enough to stay in frame when the
+        # camera tilts up for a calm caption sky: at camera y -40 the frame shows rows -40..440, which hides the
+        # grass strip below; the bush tops at ~395 keep a foreground silhouette in view.
+        for cx, side in ((22, 1), (248, -1)):
+            cv.ellipse(cx, 470, 46, 75, "green0")
+            cv.ellipse(cx + side * 42, 500, 30, 48, "green0")
+            cv.ellipse(cx + side * 6, 414, 26, 18, "green1")
+            for j in range(12):
+                lx = cx + side * (j * 7 % 40) - side * 12
+                ly = 404 + (j * 13) % 46
+                cv.px(lx, ly, "green2")
+                cv.px(lx + 1, ly + 1, "green1")
+        # leaf texture so the bushes never read as flat blobs (fixed seed: identical every frame)
+        leaf = np.random.default_rng(7)
+        cv.speckle(-30, 390, 330, 150, ("green1", "green2", "ink"), 0.22, leaf, mask_color="green0")
         for i, x in enumerate(range(-44, 320, 13)):
             sway = round(1.5 * math.sin(t * 1.7 + i * 0.9))
             cv.line([(x, 532), (x + sway, 512 - (i % 3) * 5)], "green0", 2)

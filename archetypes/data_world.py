@@ -10,11 +10,19 @@ DOC = ("Numbers as things: each bar is a column of stacked objects (crates, coin
        "revealed share of the real value, so counters read the data itself.")
 PARAMS = {
     "bars": ([{"label": "A", "value": 10, "icon": "crate"}, {"label": "B", "value": 25, "icon": "crate"}],
-             "list of {label, value, icon: crate|coin|drop|block|clock, color?}; 1 to 4 bars"),
+             "list of {label, value, icon: crate|coin|drop|block|clock|sphere|meter, color?}; 1 to 4 bars"),
     "unit_per_icon": (0, "value one object stands for; 0 picks it so the tallest bar has 12 objects"),
     "reveal": (1.0, "0..1 share of every bar that has dropped in (animatable); without a motion track the bars build over the first 60% of the scene"),
     "tod": ("dusk", "sky: dusk, night, dawn, day"),
     "lamp": (0.5, "street lamp strength (animatable)"),
+    "glass_rain": (0.0, "rain running down the glass in front of the lens (an extra foreground plane) 0..1; 0 is off"),
+    "spot": ([], "bar indices lit by a warm spotlight from above (gated by lamp)"),
+    "cloud_band": ([110, 250], "[top, bottom] y of the cloud bank"),
+    "shake": (0.0, "px: landed objects jitter sideways by shake x value / largest value, and a live wiggle trace "
+                   "above each bar has the same share of amplitude; 0 is off"),
+    "drop_px": (120, "px each object falls before it lands; 0 grows it in place on the bar top (nothing floats above)"),
+    "fore_bushes": ([], "foreground corner bushes kept in frame (a depth plane): list of 'left' and/or 'right'"),
+    "spot_gain": (1.0, "strength of the spotlights in spot (0.4 keeps a small bright object readable inside its glow)"),
 }
 CAMERAS = {
     "wide_push": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": 8, "zoom": 1.0}, "to": {"x": 0, "y": -4, "zoom": 1.12}, "ease": "inout"}],
@@ -36,6 +44,15 @@ def _icon(cv, kind, x, y, cols, squash=0.0):
     h = int(round(13 * (1 - 0.25 * squash)))
     w = int(round(14 * (1 + 0.15 * squash)))
     x0 = int(x - w // 2)
+    if kind == "sphere":                                 # a shaded gold sphere, 18 px across
+        props.sphere(cv, x, y - 9, 9, seed=7, land=("gold", "ochre", "brown"), sea=(body, "ochre", "brown"),
+                     land_share=0.2, scale=4)
+        return 18
+    if kind == "meter":                                  # a wide flat meter segment with a gap above it
+        cv.rect(x - 15, y - 8, 30, 8, body)
+        cv.rect(x - 15, y - 8, 30, 2, lit)
+        cv.rect(x - 15, y - 1, 30, 1, dark)
+        return 10
     if kind == "coin":
         cv.ellipse(x, y - 3, w // 2, 3, dark)
         cv.ellipse(x, y - 5, w // 2, 3, "gold")
@@ -76,13 +93,14 @@ def build(sc):
     vmax = max(float(b["value"]) for b in bars)
     unit = float(P("unit_per_icon")) or vmax / 12.0
     counts = [max(1, int(round(float(b["value"]) / unit))) for b in bars]
-    step_h = {"coin": 7, "drop": 14}.get
+    step_h = {"coin": 7, "drop": 14, "sphere": 18, "meter": 10}.get
     xs = [135 + (i - (nb - 1) / 2) * (56 if nb > 2 else 84) for i in range(nb)]
 
     sc.layer("sky", lambda cv, t: props.sky(cv, tod, -48, GROUND), depth=0.0)
     if tod in ("dusk", "night"):
         sc.particles("stars", (-40, -40, 350, 220), 50, vel=(0, 0), life=9, colors=("cream1", "blue1"), sway=(0, 0), depth=0.0, twinkle=0.4)
-    sc.layer("clouds", lambda cv, t: props.cloud_bank(cv, sc.rng("cl"), 110, 250, 6, tones[:3]), depth=0.12, drift=(1.5, 0))
+    cb0, cb1 = (int(v) for v in P("cloud_band"))
+    sc.layer("clouds", lambda cv, t: props.cloud_bank(cv, sc.rng("cl"), cb0, cb1, 6, tones[:3]), depth=0.12, drift=(1.5, 0))
 
     def far(cv, t):
         props.mountains(cv, GROUND, 90, sc.seed % 911 + 4, tones[3], shade=tones[4], snow="grey4")
@@ -124,10 +142,17 @@ def build(sc):
         return max(0.0, min(1.0, t / (sc.dur * 0.6)))
 
     total = max(counts)
+    shake = float(P("shake"))
+    drop = float(P("drop_px"))
+
+    def jig(i, t):                                       # live sideways shake, its size a share of the bar's value
+        a = shake * float(bars[i]["value"]) / vmax
+        return a * (math.sin(t * 13.0 + i) * 0.7 + math.sin(t * 7.3 + 2 * i) * 0.3)
 
     def stack(cv, t):
         prog = revealed(t) * total                       # objects landed so far, same pace for every bar
-        for i, (x, b) in enumerate(zip(xs, bars)):
+        for i, (x0_, b) in enumerate(zip(xs, bars)):
+            x = x0_ + (round(jig(i, t)) if shake else 0)
             cols = COLORS[i % 4] if not b.get("color") else (b["color"], "cream0", "ink")
             kind = b.get("icon", "crate")
             y = GROUND - 10
@@ -136,17 +161,35 @@ def build(sc):
                 if age <= 0:
                     break
                 h = step_h(kind, 13)
-                if age < 1:                              # falling in, then a squash on landing
-                    fall = (1 - EASES["in"](min(1.0, age * 1.25))) * 120
+                if age < 1 and drop <= 0:                # grows in place on top of the bar
+                    _icon(cv, kind, x, y, cols, squash=max(0.0, 1.0 - age))
+                elif age < 1:                            # falling in, then a squash on landing
+                    fall = (1 - EASES["in"](min(1.0, age * 1.25))) * drop
                     sq = max(0.0, (age - 0.8) / 0.2)
                     _icon(cv, kind, x, y - fall, cols, squash=sq)
                 else:
-                    settle = 1.0 if age > 1.4 else 0.0
+                    settle = 1.0 if age > 1.4 or drop <= 0 else 0.0
                     _icon(cv, kind, x + (0 if settle else round(math.sin(age * 20))), y, cols)
                 y -= h
     sc.layer("stacks", stack, depth=1.0, static=False, twos=True)
     sc.kind(*{b.get("icon", "crate") for b in bars})
     sc.secondary("objects dropping in", "landing squash")
+    if shake:
+        def traces(cv, t):                               # a scrolling wiggle trace over each bar: its shaking
+            for i, x in enumerate(xs):
+                a = shake * 2.2 * float(bars[i]["value"]) / vmax
+                y0 = top(i, t)[1] - 16
+                pts = [(x - 20 + k, y0 + a * (math.sin((t * 40 - k) * 0.55 + i) * 0.7
+                                             + math.sin((t * 40 - k) * 0.29 + 2 * i) * 0.3)) for k in range(41)]
+                cv.line([(x - 21, y0), (x + 21, y0)], "slate1")
+                cv.line(pts, "ink", 3)
+                cv.line(pts, "cream1" if not bars[i].get("color") else bars[i]["color"], 1)
+        sc.layer("shake_traces", traces, depth=1.0, static=False)
+        sc.kind("wiggle trace")
+        sc.secondary("bars shaking live")
+    for i in sorted(int(j) for j in P("spot")):
+        if i < nb:
+            sc.light(lambda t, i=i: (xs[i], top(i, t)[1] - 10), 46, "gold", 0.9 * float(P("spot_gain")), gate=lambda t: 0.6 + 0.4 * P("lamp", t))
 
     def top(i, t):
         h = step_h(bars[i].get("icon", "crate"), 13)
@@ -175,7 +218,14 @@ def build(sc):
         cv.rect(256, 462, 30, 2, "slate3")
     sc.layer("foreground", fore, depth=1.3)
     sc.kind("foreground crate")
+    if sc.P("fore_bushes"):
+        sides = tuple(sc.P("fore_bushes"))
+        sc.layer("fore_bushes", lambda cv, t: props.corner_bushes(cv, t, sides, top=GROUND - 40, k=0.9), depth=1.3)
+        sc.kind("foreground bush", "leaf texture")
     sc.vignette(0.12, "navy")
+    if float(sc.P("glass_rain")) > 0:
+        amt = float(sc.P("glass_rain"))
+        props.glass_rain_layer(sc, amt)
     hmax = max(counts[i] * step_h(bars[i].get("icon", "crate"), 13) for i in range(nb))
     sc.subject(lambda t: (xs[0] - 22, GROUND - 14 - hmax, xs[-1] + 22, GROUND))
     for i in range(nb):

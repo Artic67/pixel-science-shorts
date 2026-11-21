@@ -20,6 +20,10 @@ PARAMS = {
     "scale_label": ("10 µm", "text on the scale bar (written by the art director, must match a fact)"),
     "flow": (0.02, "drift speed of the field, box widths per second"),
     "light": (0.5, "illumination strength (animatable)"),
+    "bar_px": (0, "droplets: when > 0, the scale bar is this many px long and the droplets are drawn at that diameter "
+                  "(within 10%), so the bar equals one droplet of base_um; 0 keeps the default 44 px bar"),
+    "fall": (0.0, "px per second the droplets and specks sink (negative rises), integrated over time (animatable)"),
+    "updraft": (0.0, "0..1 strength of rising air arrows drawn across the field (animatable)"),
 }
 CAMERAS = {
     "push_in": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": 0, "zoom": 1.0}, "to": {"x": 0, "y": 0, "zoom": 1.3}, "ease": "inout"}],
@@ -49,6 +53,23 @@ def build(sc):
     sc.info["sim"] = "seeded particle flow (drift plus jitter)"
     rng = sc.rng("cells")
     sizes = 13 + rng.random(n) * 9
+    bar_px = int(P("bar_px") or 0)
+    if bar_px > 0 and subject == "droplets":            # drawn diameter = bar length within 10%
+        sizes = (bar_px / 2 / 0.55) * (0.95 + rng.random(n) * 0.06)
+    span = 2 * R * 1.22
+    _off = {}
+
+    def drift_y(t):
+        """Integrated vertical offset in box units (positive is down) from the animatable fall speed."""
+        k = int(round(t * 24))
+        if k not in _off:
+            acc, j = 0.0, max([q for q in _off if q <= k] or [0])
+            acc = _off.get(j, 0.0)
+            for q in range(j, k):
+                acc += float(P("fall", q / 24)) / 24 / span
+                _off[q + 1] = acc
+            _off[k] = acc
+        return _off[k]
     phases = rng.random(n) * 6.28
 
     def bench(cv, t):
@@ -126,6 +147,7 @@ def build(sc):
 
     def debris(cv, t):
         xs, ys = small.positions(t)
+        ys = (np.asarray(ys) + drift_y(t) * 0.8) % 1.0
         for i, (x, y) in enumerate(zip(xs, ys)):
             px_, py_ = to_px(x, y)
             if (px_ - C[0]) ** 2 + (py_ - C[1]) ** 2 < (R - 6) ** 2:
@@ -140,7 +162,7 @@ def build(sc):
 
     def main_pos(t, i):
         xs, ys = flow.positions(t)
-        return to_px(xs[i], ys[i])
+        return to_px(xs[i], (ys[i] + drift_y(t)) % 1.0)
 
     def objects(cv, t):
         g = float(P("grow", t))
@@ -152,6 +174,7 @@ def build(sc):
                 continue
             if subject == "droplets":
                 r *= 0.55
+                cv.ellipse(x + r * 0.25, y + r * 0.3, r, r * 0.9, "grey3", alpha=90)     # soft shadow, light from upper left
                 cv.ellipse(x, y, r, r, "blue1", outline="blue0")
                 cv.ellipse(x - r * 0.1, y - r * 0.1, r * 0.72, r * 0.72, "grey4")
                 cv.ellipse(x - r * 0.35, y - r * 0.38, max(1, r * 0.22), max(1, r * 0.18), "cream1")
@@ -196,14 +219,33 @@ def build(sc):
         a[edge, :3] = pal.c("slate3")[:3]
         a[edge, 3] = (((d[edge] - (R - 9)) / 9) * 150).astype(np.uint8)
         cv.set(a)
-        bx, by = C[0] + 34, C[1] + R - 34
-        cv.rect(bx, by, 44, 2, "ink")
+        bl = bar_px if bar_px > 0 else 44
+        big_lbl = bar_px > 0                                     # legible label (40 px caps at 1080 wide), bar centred
+        bx, by = (C[0] - bl // 2, C[1] + R - 30) if big_lbl else (C[0] + 56 - bl // 2, C[1] + R - 34)
+        cv.rect(bx, by, bl, 2, "ink")
         cv.rect(bx, by - 3, 1, 8, "ink")
-        cv.rect(bx + 43, by - 3, 1, 8, "ink")
-        cv.text(caps(P("scale_label")), bx + 22, by - 10, color="ink", outline="cream1", align="center")
+        cv.rect(bx + bl - 1, by - 3, 1, 8, "ink")
+        cv.text(caps(P("scale_label")), bx + bl // 2, by - (16 if big_lbl else 10), color="ink", outline="cream1", align="center",
+                scale=2 if big_lbl else 1)
     sc.layer("rim_scale", rim, depth=1.0)
+
+    def updraft(cv, t):
+        u = float(P("updraft", t))
+        if u <= 0.02:
+            return
+        for col in range(5):
+            x = C[0] - 88 + col * 44 + (col % 2) * 6
+            for k in range(4):
+                y = C[1] + R - ((t * 46 + k * 64 + col * 23) % 256)
+                if (x - C[0]) ** 2 + (y - C[1]) ** 2 > (R - 14) ** 2:
+                    continue
+                for w in range(2):                               # a two-pixel chevron pointing up
+                    cv.line([(x - 6, y + 6 + w), (x, y + w), (x + 6, y + 6 + w)], "teal", 1)
+                cv.rect(x, y + 2, 1, 12, "teal")
+    sc.layer("updraft", updraft, depth=1.0, static=False)
+    sc.kind("updraft arrow")
     sc.kind("scale bar", "vignette rim")
-    sc.anchor("scale_bar", (C[0] + 56, C[1] + R - 34))
+    sc.anchor("scale_bar", (C[0], C[1] + R - 30) if bar_px > 0 else (C[0] + 56, C[1] + R - 34))
 
     def blur(cv, t):
         for i in range(3):
@@ -216,4 +258,5 @@ def build(sc):
 
     r0 = sizes[big]
     sc.subject((C[0] - R * 0.7, C[1] - R * 0.7, C[0] + R * 0.7, C[1] + R * 0.7))
-    sc.inside("scale bar", lambda t: (C[0] + 34, C[1] + R - 46, C[0] + 78, C[1] + R - 30), (C[0] - R, C[1] - R, C[0] + R, C[1] + R))
+    sb = (C[0] - 80, C[1] + R - 48, C[0] + 80, C[1] + R - 26) if bar_px > 0 else (C[0] + 34, C[1] + R - 46, C[0] + 78, C[1] + R - 30)
+    sc.inside("scale bar", lambda t: sb, (C[0] - R, C[1] - R, C[0] + R, C[1] + R))
