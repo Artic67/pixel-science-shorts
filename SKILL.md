@@ -77,7 +77,7 @@ Stage notes:
   gate, read that gate's line, fix the owner file, build again. Gate owners are listed in
   `references/qc.md`.
 - **Stage 7.** Spawn a new reviewer for every pack. Give it only the `review/` folder, the role file and
-  the style bible. It runs four audits (scale, text, holds, repeats), answers a 10-item craft checklist with yes or
+  the style bible. It runs four audits (scale, text, holds, repeats), answers an 11-item craft checklist with yes or
   no and one line of evidence each, lists defects, and reports what it understood on mute. Then compare
   `viewer.json.understood_claim` with `facts.json.claim` yourself and set `"claim_match": true` or `false` in
   `viewer.json` with one line of reason. The film passes when every item is yes or n/a. Send each "no" with its
@@ -131,9 +131,11 @@ films/<slug>/
 
 Opt-in film.json fields (caption from frame 0, stepped glow, cut flash and match cut, ambient layers, zoom macro with
 a stepping scale bar, tiled-sprite variation, rim edges, the `dark-key` preset) are listed in
-`references/film-spec.md` under "Kit options"; their gates (G37 to G41 hard, W1 to W4 warnings) are in
+`references/film-spec.md` under "Kit options"; their gates (G37 to G42 hard, W1 to W6 warnings, W3 informational) are in
 `references/qc.md`. They are style options, not performance claims: the study found no link between any visual
 metric and views. The default preset and the 270x480 grid were left unchanged pending A/B tests on our own films.
+The checklist ranks two cuts reliably but found only a third of a second film's known defects
+(`docs/refstudy_phase4.md`): treat it as one input, not the only judge of a first cut.
 
 ## References (load on demand, one at a time)
 

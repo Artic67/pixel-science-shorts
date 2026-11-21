@@ -102,14 +102,23 @@ Thresholds and their evidence are in `docs/refstudy_phase3.md`; those marked pro
 | Gate | Measures | Limit | Owner |
 |---|---|---|---|
 | G37 caption_start | caption ink in the caption rows of frame 0 (`caption.from_zero`) | 12 px | writer, format |
-| G38 aliveness | 2 declared continuous layers per shot (kit `ambient` plus the archetype's particles, drifting layers, secondary motions); changed-pixel share per 0.1 s, mean of every 1 s window, cuts and one declared freeze of 0.5 s or less excluded | 0.2% (proposal) | animator, archetype code |
+| G38 aliveness | structured motion: share of the frame (4x4 cells, blurred) in changed regions of 2x2 cells or more that keep changing over the next 0.25 s; fails a stretch of 5 s or more where every 1 s window is under 0.3%. Rain streaks, noise and flicker do not count (heavy rain of 120+ streaks per frame does). Also 2 declared continuous layers per shot, and every declared kit layer must move when drawn alone (`layer_motion` in the scene meta). One declared freeze of 0.5 s or less is exempt | 0.3%, 5 s (house rule: stricter than the references) | animator, archetype code |
 | G39 label_legibility | glyph height of every label and its contrast against a ring 2 to 4 px around it, measured mid-life | 32 px at 1080x1920, 4.5:1 | animator, art director |
 | G40 tiled_sprites | declared sprite groups (`refkit.tile_group`): 6+ copies need 3 variants or palette shifts, jitter and phase offsets; undeclared exact repeats are listed as evidence | rule | archetype code |
 | G41 scale consistency | the existing `scale_measure` gate | 10% | art director |
+| G42 scale | (a) drawn size of every declared object (parts such as a head, axes such as a width) within 10% of real size x scene px per metre, symbols outside an inset fail; (b) no two objects 20x apart in real size share a shot without a zoom macro or an inset with its own scale bar (archetype callouts count); (c) a scale bar spans its named object in proportion; (d) sprites from the default size table without a size record are flagged | 10%, 20x | art director, archetype code |
 | W1 grid_fidelity | output pixels equal to the 4x4 block upsample; scenes with `grid_px` at their grid | 0.98 | engine |
 | W2 cut_flash | flash on hard cuts (`cuts.flash`) | 60% | engine |
 | W3 glow_style (informational) | ring-step detector: smooth falloff or more than 6 steps around bright points; a style option, not a finding (reference halos read smooth after compression) | info | none |
 | W4 caption_cadence | caption changes per 10 s | 2.0 to 3.5 | writer |
+| W5 pixel_change | the phase 3 raw changed-pixel windows (rain can satisfy it) | 0.2% | animator |
+| W6 match_framing | subject height share on both sides of a match cut; the helper backs the opening zoom off when the incoming subject is too large | 5 to 60% | animator |
 
 The 4 s information-event gate (`visual_events`) is unchanged. Gates for a cut whose film.json is gone:
 `scripts/refstudy/gates_on_cuts.py --file NAME=cut.mp4`.
+
+Default real sizes for G42 (`scripts/psl/scalegate.py`): person 1.7 m (head 0.23 m), house width 8 m, tree 10 m,
+elephant shoulder 3.0 m (African bush elephant: cows about 2.5 to 2.7 m, bulls about 3.0 to 3.4 m; Britannica and
+Wikipedia species pages), marble 16 mm, raindrop 2 mm, cloud droplet 20 um, car 4.5 m, door 2 m.
+Brightness floors: a `dark-key` film uses 35/43 (the 10th percentile of the references in this gate's metric); the
+default floors 70/85 would fail 78% of the references.

@@ -1,5 +1,20 @@
 # Changelog
 
+## refstudy-fixes (reference study phase 4)
+
+- G42 scale gate (hard): drawn size against real size (parts and axes), no objects 20x apart in one shot without a
+  zoom or an inset scale bar, scale bars against named objects, undeclared default-size sprites flagged.
+- G38 rebuilt on structured motion (coherent regions, still stretches of 5 s at 0.3%), plus a dead-layer check;
+  the phase 3 raw measure is warning W5. The line is a house rule, stricter than the references.
+- Cut flash on by default only for films made from the new template (`kit_version` 2).
+- Match-cut framing warning W6 and an opening-zoom back-off.
+- Speed tag at size 2 on a plate (passes G39).
+- Dark-key: preset brightness floors from the references (35/43), dusk sky for archetypes with a time of day, grade eased.
+- Glow claims corrected: stepped glow is a style option; W3 informational.
+- Checklist item 11 (drawn size against the nearest reference object). Independent test on a second film: recall 33%,
+  final preferred 3 of 3 (`docs/refstudy_phase4.md`).
+- The earlier uncommitted kit work (engine, archetypes, gates, A/B review tooling) is committed on this branch.
+
 ## refstudy-upgrade (reference study phase 3)
 
 - Kit options (opt-in, `scripts/psl/refkit.py`, documented in `references/film-spec.md`): caption from frame 0 and

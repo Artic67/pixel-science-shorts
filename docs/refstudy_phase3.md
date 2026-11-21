@@ -113,7 +113,7 @@ review.
 | recall of the 12 known draft defects, per run | 58%, 50%, 58% (mean 56%) | 92%, 67%, 83% (mean 81%) |
 | missed by every run | marble-sized droplet at house scale, wrong unit symbol, droplet vs scale bar | marble-sized droplet at house scale |
 | final preferred in A/B | 3 of 3 | 3 of 3 |
-| false flags on the final (a fixed defect reported again) | 1 (a magnifier inset read as a scale error) | 4 (3 runs report holds the aliveness gate does not see; 1 droplet-size claim) |
+| false flags on the final (a fixed defect reported again) | 1 (a magnifier inset read as a scale error) | 1 (a droplet-size claim); corrected in phase 4: the three hold reports were right, the structured-motion G38 finds still stretches of 8 s in the final |
 | items answered the same in all 3 runs | draft 9 of 10, final 6 of 10 | draft 7 of 10, final 7 of 10 |
 
 Result: pass after the one allowed revision (recall 81%, final wins 3 of 3). One run of three stayed under 70%.
