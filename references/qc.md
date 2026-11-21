@@ -20,8 +20,8 @@ A failing gate makes `psci.py build` exit 1. Numbers for each run are in `review
 | static_layers | frames with time frozen are identical; a frame rendered out of order equals the same frame in order | 0 px | archetype code |
 | dither_shimmer | share of pixels flipping A-B-A with a still camera | 1.2% | archetype code |
 | motion_floor | mean absolute frame difference, captions excluded, in every 1 s window | 0.35 of 255 | animator |
-| visual_events | longest stretch with no declared event and no measured change (5% of pixels in half a second) | 2.5 s | animator |
-| storyboard_pace | longest stretch between declared changes (cut, caption, label, camera move, motion key, beat) | 4 s | animator |
+| visual_events | every gap between visual events from timeline data: a cut, a new element appearing (annotation, label, prop or scene element, a rising reveal/show/count motion track) or a caption text change. A camera zoom or pan alone does not count; the gaps over the limit are listed with times | 4.0 s | animator, art director |
+| storyboard_pace | longest stretch between the same declared visual events (camera moves not counted) | 4 s | animator |
 | pops | a frame unlike both neighbours while they agree | none | archetype code |
 | loop_seam | first and last frame: palette overlap and layout correlation | 0.55 | art director |
 | luma | mean luma and centre-40% luma per scene, captions on | 70 and 85 of 255 | art director |
@@ -35,6 +35,8 @@ A failing gate makes `psci.py build` exit 1. Numbers for each run are in `review
 | caption_safe | under every caption: edge share and luma spread of the clean picture; subject box out of the caption rows. The camera enforces both | 0.16, 26, none | archetype code, animator |
 | label_layout | label boxes against subject parts, other labels, caption zone, frame edge. Labels are placed by the label placer | none | engine |
 | scale_honesty | declared object sizes share one px-per-metre in their plane; every length in a caption or label equals a declared size | 5% | art director |
+| scale_measure | every size an archetype measures from its painted pixels (`sc.size(..., drawn=)`) is within 10% (or 1 px) of its labelled size, and main-plane sizes follow the scene ruler | 10% | archetype / art director |
+| parallax | every exterior scene (terrain_diorama, human_scale) has 5 or more moving layers at distinct depths and a camera drift of 4 px or more | 5 layers, 4 px | animator (camera) / archetype |
 | light_plan | each scene states a key light, a rim or backlight and a practical light | all | archetype code |
 
 ## Text
@@ -44,7 +46,9 @@ A failing gate makes `psci.py build` exit 1. Numbers for each run are in `review
 | text_layout | annotation text keeps its top-left while shown (jitter), sits on whole pixels, below the caption rows, at most 2 blocks, no overlap; captions one at a time and up at least 0.7 s | animator |
 | tabular_numerals | digits share one advance in both faces; a counter keeps its width | engine |
 | caption_coverage | captions cover 85% of narration time; a caption shows no number its line does not say | writer |
-| number_sync | every cue: shown within 0.5 s of spoken (`build/cues.json`) | animator, writer |
+| number_sync | every cue, caption and annotation: shown within 0.5 s of spoken (`build/cues.json`); a caption number's shown time is read from the caption track (start, or its reveal if later) | animator, writer |
+| caption_placeholders | a caption whose text holds a blank (`_`, `____`, `??`, `XX`, `[ ]`) or that is drawn with a hidden-number placeholder (reveal after start; checked on the rendered amber layer too). Also checked before render in `script` | writer, engine |
+| text_margin | caption boxes (outline included) keep 24 px each side at 1080 wide and stay inside the frame; annotation label boxes plus outline never touch or cross the frame edge. Captions wrap to two lines on their own when one line would break the margin | engine, animator |
 | counter_facts | a counter that names a fact shows that value within 2% | art director |
 | script_beats | hook starts in the first second and lands by about 3 s; open loops near 10, 25, 40 s; surprise mid-film | writer |
 
@@ -59,6 +63,8 @@ A failing gate makes `psci.py build` exit 1. Numbers for each run are in `review
 | audio_voice_schedule | each voice file in the mix plan exactly once, none overlapping, none missing | build |
 
 ## Review (checked by `psci.py scores` and `psci.py deliver`)
+
+`psci.py deliver` refuses unless every gate passes and both reviews are green. `psci.py deliver --best-effort` writes the same files anyway, adds `out/DEFECTS.md` (failed gates, low-scoring scenes, viewer defects and confusions), prints BEST-EFFORT and exits 0.
 
 | Gate | Passes when |
 |---|---|

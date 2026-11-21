@@ -126,36 +126,79 @@ def g_motion_floor(c):
                + (f"; still windows at {low[:6]}" if low else ""), low=low[:20])
 
 
-def visual_events(c):
-    """Times of declared visual events: cuts, caption changes, annotation in/out, camera moves, motion keys, beats."""
-    ev = [0.0]
-    for s in c.tl["scenes"]:
-        ev.append(s["t"])
-        for t, _ in c.scenes[s["id"]][1]["events"]:
-            ev.append(s["t"] + t)
-    for cap in c.tl["captions"]:
-        ev.append(cap["t"])
+ADDS_ELEMENT = re.compile(r"reveal|show|visible|appear|spawn|count|build|add|grow|num")
+
+
+def event_list(tl, film, metas):
+    """[(t, kind)] of visual events from timeline data: cuts, caption text changes, annotations and labels
+    appearing, motion keys that bring an element in (a rising reveal/show/count track), and archetype beats.
+    A camera zoom or pan alone is not an event. metas: {scene id: scene meta} (text_log, events)."""
+    ev = [(0.0, "start")]
+    specs = {s["id"]: s for s in (film or {}).get("scenes", [])}
+    fps = tl["fps"]
+    for s in tl["scenes"]:
+        t0 = s["t"]
+        if t0 > 0:
+            ev.append((t0, f"cut to {s['id']}"))
+        m = metas.get(s["id"]) or {}
+        for t, label in m.get("events", []):
+            if label != "camera":
+                ev.append((t0 + t, f"{s['id']} {label}"))
+        spec = specs.get(s["id"], {})
+        for i, n in enumerate(spec.get("annotations", [])):
+            t = n.get("t")
+            if isinstance(t, (list, tuple)) and t and isinstance(t[0], (int, float)):
+                ev.append((t0 + float(t[0]), f"{s['id']} {n.get('type', 'label')} {n.get('id', i)} appears"))
+        seen = set()
+        for f, items in sorted((m.get("text_log") or {}).items(), key=lambda kv: int(kv[0])):
+            for nid, _, _ in items:
+                if nid not in seen:
+                    seen.add(nid)
+                    ev.append((t0 + int(f) / fps, f"{s['id']} label {nid} appears"))
+        for mo in spec.get("motion", []):
+            if not ADDS_ELEMENT.search(str(mo.get("param", ""))):
+                continue
+            keys = [k for k in mo.get("keys", []) if isinstance(k[0], (int, float))]
+            for a, b in zip(keys, keys[1:]):
+                try:
+                    rising = float(b[1]) > float(a[1])
+                except (TypeError, ValueError):
+                    rising = b[1] != a[1]
+                if rising:
+                    ev.append((t0 + float(a[0]), f"{s['id']} {mo['param']} brings an element in"))
+    prev = None
+    for cap in tl["captions"]:
+        if cap["text"] != prev:
+            ev.append((cap["t"], "caption"))
         if cap.get("reveal_t", cap["t"]) > cap["t"] + 0.05:
-            ev.append(cap["reveal_t"])
-    return sorted(set(round(e, 3) for e in ev if e <= c.tl["duration"]))
+            ev.append((cap["reveal_t"], "caption number"))
+        prev = cap["text"]
+    dur = tl["duration"]
+    return sorted({(round(t, 3), k) for t, k in ev if 0 <= t <= dur})
 
 
-def g_events(c):
-    """No stretch over the limit without a visual event. An event is declared (see visual_events) or measured:
-    a moment where at least 5% of the pixels differ from half a second earlier."""
-    lim = c.p["storyboard"]["max_gap_without_event_s"]
+def visual_events(c):
+    """Sorted times of visual events (see event_list)."""
+    metas = {sid: m for sid, (_, m) in c.scenes.items()}
+    return sorted({t for t, _ in event_list(c.tl, c.film, metas)})
+
+
+def event_gaps(times, duration, limit=4.0):
+    """[(from_t, to_t, gap)] for every stretch longer than limit between events (the end counts as an event)."""
+    pts = sorted(set(times) | {0.0, round(duration, 3)})
+    return [(a, b, round(b - a, 2)) for a, b in zip(pts, pts[1:]) if b - a > limit + 1e-6]
+
+
+def g_events(c, limit=4.0):
+    """No stretch longer than 4 s without a visual event: a cut, a new element appearing (annotation, label,
+    prop or scene element) or a caption text change. A camera zoom or pan alone does not count."""
     ev = visual_events(c)
-    half = c.fps // 2
-    novelty = np.array([(c.clean[i] != c.clean[i - half]).mean() for i in range(half, len(c.clean))])
-    measured = [(i + half) / c.fps for i in np.where(novelty > 0.05)[0]]
-    allv = np.array(sorted(set(ev) | set(np.round(measured, 2))) + [c.tl["duration"]])
-    gaps = np.diff(allv)
-    worst = float(gaps.max()) if len(gaps) else 0.0
-    at = float(allv[int(gaps.argmax())]) if len(gaps) else 0.0
-    dgap = np.diff(np.array(ev + [c.tl["duration"]]))
-    return _ok(worst <= lim, f"longest stretch without a visual event: {worst:.2f} s at {at:.1f} s (limit {lim}); "
-               f"declared events {len(ev)}, longest declared gap {float(dgap.max()):.2f} s", worst=round(worst, 2),
-               declared=len(ev))
+    gaps = event_gaps(ev, c.tl["duration"], limit)
+    pts = sorted(set(ev) | {0.0, round(c.tl["duration"], 3)})
+    worst = max((b - a for a, b in zip(pts, pts[1:])), default=0.0)
+    return _ok(not gaps, f"{len(ev)} visual events, longest gap {worst:.2f} s (limit {limit}; camera moves not counted)"
+               + ("; gaps over the limit (from s, to s, length): " + ", ".join(f"{a:.1f}-{b:.1f} ({g:.1f} s)" for a, b, g in gaps)
+                  if gaps else ""), worst=round(worst, 2), declared=len(ev), gaps=gaps)
 
 
 def g_pops(c):
@@ -328,12 +371,60 @@ def g_caption_coverage(c):
                share=round(share, 3))
 
 
+def _shown_t(c, q):
+    """When a cue's number is really readable: for a caption number, the moment its caption is fully drawn
+    (caption start, or its reveal if later), taken from the caption track rather than the cue's own note."""
+    if q.get("kind") != "caption":
+        return q["shown_t"]
+    for cap in c.tl["captions"]:
+        if cap.get("voice") == q["voice"] and str(q["number"]) in number_tokens(cap["text"]):
+            return max(cap["t"], cap.get("reveal_t", cap["t"]))
+    return q["shown_t"]
+
+
 def g_number_sync(c, limit=0.5):
-    cues = c.tl["cues"]
-    late = [(q["number"], q["voice"], round(q["shown_t"] - q["spoken_t"], 2)) for q in cues if abs(q["shown_t"] - q["spoken_t"]) > limit]
+    """Every number (caption or annotation) appears within limit seconds of the moment it is spoken."""
+    cues = [dict(q, shown_t=_shown_t(c, q)) for q in c.tl["cues"]]
+    late = [(q["number"], q["voice"], q["kind"] if "kind" in q else "", round(q["shown_t"] - q["spoken_t"], 2))
+            for q in cues if abs(q["shown_t"] - q["spoken_t"]) > limit]
     worst = max((abs(q["shown_t"] - q["spoken_t"]) for q in cues), default=0.0)
     return _ok(not late, f"{len(cues)} number cues, worst offset {worst:.2f} s (limit {limit})" + (f"; off: {late[:5]}" if late else ""),
                cues=len(cues), worst=round(worst, 2))
+
+
+PLACEHOLDER = re.compile(r"_|\?{2,}|\[\s*\]|\bX{2,}\b|#{2,}")
+
+
+def caption_placeholder_problems(captions):
+    """Blanks in caption text ("_", "____", "??", "XX", "[ ]") and captions that would be drawn with a hidden
+    number (reveal after start draws a placeholder rule where the digits will land)."""
+    from .captions import parse
+    problems = []
+    for cap in captions:
+        if PLACEHOLDER.search(cap["text"].replace("*", "")):
+            problems.append(f"caption '{cap['text'][:30]}' at {cap['t']:.1f} s has a blank or placeholder")
+        hidden = [w for w, hi in parse(cap["text"]) if hi and any(ch.isdigit() for ch in w)]
+        if hidden and cap.get("reveal_t", cap["t"]) > cap["t"] + 1e-3:
+            problems.append(f"caption '{cap['text'][:30]}' shows a placeholder for {hidden} from {cap['t']:.2f} to {cap['reveal_t']:.2f} s")
+    return problems
+
+
+def g_caption_placeholders(c):
+    """No blanks and no hidden numbers in any caption: by text, and by the rendered caption (no placeholder rule
+    in the amber layer: every amber pixel in the hidden-number render must also be in the full render)."""
+    problems = caption_placeholder_problems(c.tl["captions"])
+    cfg = c.p["caption"]
+    size = (c.final.shape[2], c.final.shape[1])
+    for cap in c.tl["captions"]:
+        if cap.get("reveal_t", cap["t"]) > cap["t"] + 1e-3:
+            full = caption_render(cap["text"], c.pal, cfg, size)
+            hid = caption_render(cap["text"], c.pal, cfg, size, hide_numbers=True)
+            extra = int((hid["amber"] & ~full["amber"]).sum())
+            if extra:
+                problems.append(f"caption '{cap['text'][:30]}' renders a {extra} px placeholder rule")
+    problems = sorted(set(problems))
+    return _ok(not problems, f"{len(c.tl['captions'])} captions, no blanks or hidden numbers" if not problems else "; ".join(problems[:5]),
+               count=len(problems))
 
 
 # ---------------- scene ----------------
@@ -492,6 +583,48 @@ def g_label_layout(c):
                count=len(problems))
 
 
+def text_margin_problems(captions, text_logs, pal, cfg, size, out_width=1080):
+    """Caption boxes keep 24 px (output) each side, outline included, and stay inside the frame top to bottom;
+    annotation label boxes (plus their 1 px outline) neither touch nor cross the frame edge."""
+    from .captions import MARGIN_OUT_PX
+    W, H = size
+    k = out_width / W
+    problems, worst = [], None
+    for cap in captions:
+        try:
+            r = caption_render(cap["text"], pal, cfg, size)
+        except ValueError as e:
+            problems.append(str(e))
+            continue
+        m = r["ink"] | r["amber"] | r["rim"]
+        cols, rows = np.where(m.any(0))[0], np.where(m.any(1))[0]
+        if not len(cols):
+            continue
+        # np.roll wraps: a caption wider than the frame shows ink in column 0 and W-1 at once
+        left, right = int(cols.min()) * k, (W - 1 - int(cols.max())) * k
+        worst = min(worst, left, right) if worst is not None else min(left, right)
+        if min(left, right) < MARGIN_OUT_PX:
+            problems.append(f"caption '{cap['text'][:30]}' at {cap['t']:.1f} s: side margin {min(left, right):.0f} px (need {MARGIN_OUT_PX})")
+        if rows.min() == 0 or rows.max() >= H - 1:
+            problems.append(f"caption '{cap['text'][:30]}' touches the top or bottom edge")
+    for sid, log in text_logs.items():
+        for f, items in log.items():
+            for nid, box, text in items:
+                x0, y0, x1, y1 = box
+                if x0 - 1 <= 0 or y0 - 1 <= 0 or x1 + 1 >= W or y1 + 1 >= H:
+                    problems.append(f"{sid}: label '{nid}' ('{str(text)[:16]}') touches or crosses the frame edge at {box}")
+    return sorted(set(problems)), worst
+
+
+def g_text_margin(c):
+    """No caption or label touches the frame edge or is clipped; captions keep >= 24 px (at 1080 wide) each side."""
+    logs = {sid: m["text_log"] for sid, (_, m) in c.scenes.items()}
+    out_w = c.p["frame"]["output"][0]
+    problems, worst = text_margin_problems(c.tl["captions"], logs, c.pal, c.p["caption"], (c.final.shape[2], c.final.shape[1]), out_w)
+    return _ok(not problems, f"narrowest caption side margin {worst if worst is not None else 0:.0f} px at {out_w} wide (need 24); labels clear of the edge"
+               if not problems else "; ".join(problems[:6]), count=len(problems))
+
+
 def g_scale(c):
     """Scale honesty: declared object sizes share one scale per plane; lengths in captions and labels match them."""
     problems = []
@@ -504,6 +637,56 @@ def g_scale(c):
         problems += [f"{s['id']}: {p}" for p in rep["problems"]]
     return _ok(not problems, f"{n} declared sizes consistent; every length on screen matches a declared size within 5%" if not problems
                else "; ".join(problems[:5]), count=len(problems))
+
+
+def scale_measure_problems(sizes, ruler_ppm=None, tol=0.10):
+    """Measured drawn size against the labelled size: every size record with a `drawn` measurement must be within
+    tol of its expected px (or 1 px for tiny things); in the main plane the expected px must follow the ruler."""
+    problems, rows = [], []
+    for s in sizes:
+        if "drawn" not in s:
+            continue
+        exp, got = s["px"], s["drawn"]
+        rows.append((s["name"], round(exp, 1), round(got, 1)))
+        if abs(got - exp) > max(tol * exp, 1.0):
+            problems.append(f"{s['name']} is labelled {s['meters']:g} m = {exp:.1f} px but measures {got:.1f} px")
+        if ruler_ppm and s.get("plane", "main") == "main" and not s.get("symbol"):
+            if abs(exp / s["meters"] - ruler_ppm) > 0.01 * ruler_ppm:
+                problems.append(f"{s['name']} uses {exp / s['meters']:.3g} px/m but the ruler marks {ruler_ppm:.3g} px/m")
+    return problems, rows
+
+
+def g_scale_measure(c, tol=0.10):
+    """Scale consistency (R2): what is painted matches what is labelled. Each declared size measured from the
+    painted pixels is within 10% of its labelled size on the scene's ruler."""
+    problems, n, rows = [], 0, []
+    for sid, (_, m) in c.scenes.items():
+        p, r = scale_measure_problems(m.get("sizes", []), m.get("ruler_ppm"), tol)
+        n += len(r)
+        rows += [(sid,) + x for x in r]
+        problems += [f"{sid}: {x}" for x in p]
+    return _ok(not problems, (f"{n} measured sizes within {tol:.0%} of their labels: {rows}" if not problems else "; ".join(problems[:5])),
+               count=len(problems))
+
+
+EXTERIOR = ("terrain_diorama", "human_scale", "bk_elephant_herd")
+
+
+def g_parallax(c, need=5, drift_px=4.0):
+    """Exterior depth (R1): every outdoor scene has at least `need` moving layers at distinct depths and a camera
+    drift of at least `drift_px` px, so the layers slide at different speeds."""
+    rows, bad = [], []
+    for sid, (_, m) in c.scenes.items():
+        if m.get("archetype") not in EXTERIOR:
+            continue
+        moving = [d for d in m.get("parallax_depths", []) if d > 0]
+        xs = [cm[0] for cm in m.get("cams", [])] or [0.0]
+        drift = max(xs) - min(xs)
+        rows.append((sid, len(moving), round(drift, 1)))
+        if len(moving) < need or drift < drift_px:
+            bad.append(rows[-1])
+    return _ok(not bad, f"exterior scenes (id, moving depth layers, camera drift px): {rows} (need {need} and {drift_px:g})"
+               + (f"; short: {bad}" if bad else ""))
 
 
 def g_depth_planes(c, need=0.025):
@@ -585,10 +768,11 @@ def run_all(film, tl, paths, film_dir, mp4, audio_report=None, log=print):
         "dither_shimmer": g_shimmer(c), "motion_floor": g_motion_floor(c), "visual_events": g_events(c),
         "storyboard_pace": g_storyboard(c), "pops": g_pops(c), "loop_seam": g_loop(c),
         "text_layout": g_text_layout(c), "tabular_numerals": g_tabular(c), "caption_coverage": g_caption_coverage(c),
-        "number_sync": g_number_sync(c), "band_alpha": g_band_alpha(c), "luma": g_luma(c), "text_contrast": g_text_contrast(c),
+        "number_sync": g_number_sync(c), "caption_placeholders": g_caption_placeholders(c), "text_margin": g_text_margin(c),
+        "band_alpha": g_band_alpha(c), "luma": g_luma(c), "text_contrast": g_text_contrast(c),
         "scene_load": g_scene_load(c), "subject_visibility": g_subject(c), "detail_density": g_detail(c),
         "dither_placement": g_dither(c), "caption_safe": g_caption_safe(c), "label_layout": g_label_layout(c),
-        "scale_honesty": g_scale(c), "light_plan": g_light_plan(c), "depth_planes": g_depth_planes(c), "focal_light": g_focal_light(c),
+        "scale_honesty": g_scale(c), "scale_measure": g_scale_measure(c), "parallax": g_parallax(c), "light_plan": g_light_plan(c), "depth_planes": g_depth_planes(c), "focal_light": g_focal_light(c),
         "file": g_file(c, mp4, need_audio=audio_report is not None),
     }
     if audio_report is not None:

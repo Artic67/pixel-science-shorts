@@ -9,6 +9,7 @@
   psci.py diff <film_dir>                   scene-level changes since the last build (run before a revise build)
   psci.py scores <film_dir>                 validate and log review/checklist.json and review/viewer.json
   psci.py deliver <film_dir>                all gates and both reviews green: write out/film.mp4, sources.md, description.txt
+  psci.py deliver <film_dir> --best-effort  same files plus out/DEFECTS.md when gates or reviews are not green (exit 0)
   psci.py status <film_dir>
   psci.py tts-install                       install the free local voice (Kokoro, about 340 MB)
 
@@ -393,37 +394,103 @@ def cmd_scores(a):
     sys.exit(0 if ok else 1)
 
 
+def sources_md(film, facts):
+    """sources.md text. A computed fact without its own source lists its expression and the facts it comes from,
+    each with that fact's source."""
+    by = {f["id"]: f for f in facts["facts"]}
+    src = [f"# Sources: {film['title']}", "", f"Claim: {facts.get('claim', '')}", ""]
+    for f in facts["facts"]:
+        val = f"{f['value']} {f.get('unit', '')}".strip() if "value" in f else ""
+        if f.get("source"):
+            where = f["source"]
+        elif f.get("from") or (f.get("check") or {}).get("expr"):
+            expr = (f.get("check") or {}).get("expr")
+            parts = []
+            for fid in f.get("from", []):
+                g = by.get(fid, {})
+                gv = f"{g.get('value', '?')} {g.get('unit', '')}".strip()
+                parts.append(f"{fid} = {gv} ({g.get('source') or g.get('note') or 'no source given'})")
+            where = "computed" + (f": {expr}" if expr else "") + (f" from " + "; ".join(parts) if parts else "")
+        else:
+            where = f.get("note", "") or "no source given"
+        src.append(f"- **{f['id']}** {f['statement']}" + (f" ({val}, {f['type']})" if val else f" ({f.get('type', '')})") + f"\n  {where}")
+    return "\n".join(src) + "\n"
+
+
+def defects_md(d, g, review_lines):
+    """out/DEFECTS.md for a best-effort delivery: failed gates, low-scoring scenes, viewer defects."""
+    from psl import preset, read_json
+    d = Path(d)
+    sm = preset()["style_match"]
+    rows = ["# Known defects (best-effort delivery)", "", "| Source | Where | Defect |", "|---|---|---|"]
+    esc = lambda x: str(x).replace("|", "/").replace("\n", " ")[:300]
+    for name in g.get("failed", []):
+        rows.append(f"| gate | {name} | {esc(g.get('gates', {}).get(name, {}).get('detail', ''))} |")
+    pack_id = (read_json(d / "review" / "pack.json") or {}).get("pack") if (d / "review" / "pack.json").exists() else None
+    stale = lambda j: pack_id is not None and j.get("pack") != pack_id      # scores from an older pack are not this cut's
+    sp = d / "review" / "checklist.json"
+    if sp.exists() and stale(read_json(sp)):
+        rows.append(f"| review | checklist.json | written for pack {read_json(sp).get('pack')}, not the current pack {pack_id}: not used |")
+    elif sp.exists():
+        cl = read_json(sp)
+        for it, row in (cl.get("items") or {}).items():
+            if (row or {}).get("answer") == "no":
+                rows.append(f"| checklist | {it} | {esc(row.get('evidence', ''))} |")
+        for x in cl.get("defects") or []:
+            rows.append(f"| checklist defect | {esc(x.get('t', ''))} | {esc(x.get('what', ''))} |")
+    vp = d / "review" / "viewer.json"
+    if vp.exists() and stale(read_json(vp)):
+        rows.append(f"| review | viewer.json | written for an older pack: not used |")
+    elif vp.exists():
+        v = read_json(vp)
+        for key in ("defects", "confusions"):
+            for x in v.get(key) or []:
+                where = x.get("t", x.get("scene", "")) if isinstance(x, dict) else ""
+                what = x.get("text", x.get("defect", x)) if isinstance(x, dict) else x
+                rows.append(f"| viewer {key[:-1]} | {esc(where)} | {esc(what)} |")
+        if v.get("verdict") != "pass":
+            rows.append(f"| viewer verdict | film | {esc(v.get('verdict'))} |")
+    rows += ["", "## Review state", ""] + [f"- {ln}" for ln in review_lines]
+    return "\n".join(rows) + "\n"
+
+
 def cmd_deliver(a):
     from psl import read_json
     d = Path(a.film_dir)
+    best = getattr(a, "best_effort", False)
     gp = d / "build" / "gates.json"
     if not gp.exists():
         sys.exit("no build yet")
     g = read_json(gp)
     if g.get("draft"):
         sys.exit("the last build was a draft; run a full build")
-    if not g["ok"]:
+    if not (d / "build" / "film.mp4").exists():
+        sys.exit("build/film.mp4 is missing; run a full build")
+    if not g["ok"] and not best:
         sys.exit(f"gates failed: {g['failed']}")
     ok, lines = review_state(d)
     for ln in lines:
         say(ln)
-    if not ok:
+    if not ok and not best:
         sys.exit("DELIVERY STOPPED: reviews are not green")
     film, facts = load_film(d)
     out = d / "out"
     out.mkdir(exist_ok=True)
     shutil.copy(d / "build" / "film.mp4", out / "film.mp4")
-    src = [f"# Sources: {film['title']}", "", f"Claim: {facts.get('claim', '')}", ""]
-    for f in facts["facts"]:
-        val = f"{f['value']} {f.get('unit', '')}".strip() if "value" in f else ""
-        where = f.get("source") or ("computed from " + ", ".join(f.get("from", [])) if f.get("from") else f.get("note", ""))
-        src.append(f"- **{f['id']}** {f['statement']}" + (f" ({val}, {f['type']})" if val else f" ({f['type']})") + f"\n  {where}")
-    (out / "sources.md").write_text("\n".join(src) + "\n", encoding="utf-8")
+    (out / "sources.md").write_text(sources_md(film, facts), encoding="utf-8")
     urls = sorted({f["source"] for f in facts["facts"] if f.get("source")})
-    desc = [film["title"], "", film.get("description", facts.get("claim", "")), "", "Sources:"] + urls + \
-           ["", "Pixel art, animation and music generated by code. Every number is checked against its source."]
+    desc = [film["title"], "", film.get("description", facts.get("claim", "")), "", "Sources:"] + urls +            ["", "Pixel art, animation and music generated by code. Every number is checked against its source."]
     (out / "description.txt").write_text("\n".join(desc) + "\n", encoding="utf-8")
-    say(f"delivered: {out / 'film.mp4'}, sources.md, description.txt  (pack {g['pack']})")
+    green = ok and g["ok"]
+    if not green:
+        (out / "DEFECTS.md").write_text(defects_md(d, g, lines), encoding="utf-8")
+        say("=" * 60)
+        say(f"BEST-EFFORT DELIVERY: gates {'pass' if g['ok'] else 'FAIL ' + str(g['failed'])}, reviews {'green' if ok else 'NOT green'}")
+        say(f"known defects listed in {out / 'DEFECTS.md'}")
+        say("=" * 60)
+    elif (out / "DEFECTS.md").exists():
+        (out / "DEFECTS.md").unlink()
+    say(f"delivered{' (BEST-EFFORT)' if not green else ''}: {out / 'film.mp4'}, sources.md, description.txt  (pack {g['pack']})")
 
 
 def cmd_status(a):
@@ -468,6 +535,9 @@ def main():
         p = sub.add_parser(name)
         p.add_argument("film_dir")
         p.set_defaults(fn=fn)
+        if name == "deliver":
+            p.add_argument("--best-effort", action="store_true",
+                           help="deliver even when gates fail or reviews are not green; writes out/DEFECTS.md")
     p = sub.add_parser("tts")
     p.add_argument("film_dir")
     p.add_argument("--engine", default="auto")
@@ -480,6 +550,13 @@ def main():
     p = sub.add_parser("tts-install")
     p.set_defaults(fn=cmd_tts_install)
     a = ap.parse_args()
+    if getattr(a, "film_dir", None):
+        from psl import set_film_overrides
+        bp = Path(a.film_dir) / "brief.json"
+        if bp.exists():
+            ov = set_film_overrides(json.loads(bp.read_text(encoding="utf-8")))
+            if ov:
+                print(f"format overrides from brief.json: {ov}")
     a.fn(a)
 
 
