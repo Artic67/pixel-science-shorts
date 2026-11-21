@@ -621,6 +621,9 @@ def run(clip, scale_gate=None):
         "W3_glow_style": w3_glow(clip),
         "W4_caption_cadence": w4_cadence(clip),
     }
+    if clip.metas:
+        from .scalegate import g42
+        out["G42_scale"] = g42(clip.metas, clip.film)
     if scale_gate is not None:
         out["G41_scale_consistency"] = dict(scale_gate, severity="hard", note="existing scale_measure gate, kept")
     return out
