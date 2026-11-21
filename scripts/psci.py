@@ -327,7 +327,7 @@ def cmd_diff(a):
 
 # ---------------- reviews and delivery ----------------
 CHECKLIST = ("depth_layers", "light_direction", "rim_or_shadow", "palette_consistency", "grid_consistency",
-             "proportion_scale", "label_legibility", "ambient_motion", "camera_cuts", "no_cheap_look")
+             "proportion_scale", "label_legibility", "ambient_motion", "camera_cuts", "no_cheap_look", "nearest_reference_scale")
 
 
 def review_state(d):

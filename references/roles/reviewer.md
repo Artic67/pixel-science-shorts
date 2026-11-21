@@ -18,7 +18,7 @@ Do not read `facts.json`, `script.json`, `film.json`, `run_notes.md` or anything
 
 ## Part 1: craft checklist
 
-Answer every item for the whole film: `"yes"` (the film meets it everywhere), `"no"` (it fails somewhere) or
+Answer all 11 items for the whole film: `"yes"` (the film meets it everywhere), `"no"` (it fails somewhere) or
 `"n/a"`. Each answer carries one line of evidence with a time stamp ("12.5 s: ..."). A single clear failure
 makes the answer no. Then list every defect you saw, one entry each.
 
@@ -34,6 +34,7 @@ makes the answer no. Then list every defect you saw, one entry each.
 | `ambient_motion` | every shot has continuous motion (particles, drift, idle motion, a moving gauge); no shot holds still |
 | `camera_cuts` | camera moves and cuts are motivated; scenes are not repeated without a reason |
 | `no_cheap_look` | none of: large flat untextured surfaces, tiled identical sprites, smooth glow, off-grid rendering, static holds |
+| `nearest_reference_scale` | for each object with a known real-world size, its drawn size is consistent with the nearest reference object in the same frame; list each mismatch in the evidence |
 
 Weather, lighting and objects must also make physical sense together (rain under a fair-weather cloud, a sun
 seen through overcast): report such a mismatch under `light_direction` or `palette_consistency`.
