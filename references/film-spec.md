@@ -103,3 +103,28 @@ jitter); the leader line follows the anchor. Text is kept below y = 100.
 | `caption`, caption text, `transition` | no scene re-renders; frames are re-assembled |
 | voice text | new narration for that line; scenes whose length changes re-render |
 | `audio`, `sfx` | audio mix only |
+
+## Kit options (reference study, phase 3)
+
+Opt-in fields from `scripts/psl/refkit.py`. They are style options, not performance claims: the reference study
+found no link between any visual metric and views. The default palette and the 270x480 grid are unchanged.
+
+| Field | Where | Meaning |
+|---|---|---|
+| `caption.from_zero` | film | the first caption is on screen from frame 0 (template: true) |
+| `caption.arrival` | film | `"in_place"`: a new caption replaces the old one in the same slot with no drop-in (template) |
+| `caption.highlight` / `accent` | film | `accent` names the one accent colour; it tints the caption key word default, stepped glows and gauges |
+| `palette_preset` | film | `"default"` (unchanged) or `"dark-key"`: darker grade, neutral darks remapped to navy, indigo and violet, flash in a pale cool colour |
+| `cuts.flash` | film | pale flash on hard cuts, `{"frames": 1..3, "color": name}`; on by default, `false` turns it off |
+| `freeze` | film | one declared still of at most 0.5 s, `{"t": s, "dur": s}`, exempt from the aliveness gate |
+| `ambient` | scene | continuous layers: `particles`, `drift`, `gauge` (bar, no digits, steps every 0.17 to 0.5 s), `idle` (subject bob). Each shot needs 2 or more continuous layers counting the archetype's own |
+| `glow` | scene | stepped halo `[{"at": anchor, "radius": logical px, "steps": 2..5, "dither_edge": true}]`; smooth glow is not offered |
+| `zoom_macro` | scene | `{"dir": "push" or "pull", "t": [t0, t1], "zoom": [1, 2], "anchor": name}`: a continuous eased zoom of 1.5 s or more with a screen-fixed scale bar that steps through 1, 2, 5 x 10^k (needs a scene ruler or `px_per_m`) |
+| `match` | scene | `{"anchor": name}`: the opening camera puts that anchor where it was at the end of the previous scene, then settles; `{"axis": "scale"}` keeps the scale bar as the shared element |
+| `grid_px` | scene | declares a chunkier grid for the whole scene (warning W1 checks it); the base grid stays 1 |
+
+Caption cadence guidance: 2.0 to 3.5 caption changes per 10 s, each change on a visual beat.
+Punch-ins (a zoom jump in under 0.4 s) are for magnifier insets; mark such a camera move `"inset": true`.
+Tiled sprites: archetype code draws 6 or more copies of one sprite with `refkit.tile_group` (3 variants or palette
+shifts, plus position jitter and animation phase offsets). `refkit.rim_edge` replaces a black outline with a lighter
+edge on the lit side.

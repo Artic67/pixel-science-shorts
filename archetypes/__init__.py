@@ -14,6 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "scripts"))
 
+from psl import refkit  # noqa: E402
 from psl.scene import Scene  # noqa: E402
 
 REGISTRY = {}
@@ -45,7 +46,8 @@ def build_scene(spec, pal, film_seed=0, fps=24, size=(270, 480)):
     if bad:
         raise KeyError(f"scene {spec.get('id')}: motion on non-animatable params {bad}")
     mod.build(sc)
-    sc.set_camera(spec.get("camera"))
+    refkit.apply_scene(sc)                         # kit options: ambient layers, stepped glow, zoom macro
+    sc.set_camera(sc.spec.get("camera"))
     for trk in sc.tracks.values():
         for kt in trk.times()[1:]:
             sc.event(kt, "motion key")

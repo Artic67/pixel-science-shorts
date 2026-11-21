@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import ROOT, preset, read_json, write_json
+from . import ROOT, preset, read_json, refkit, write_json
 from .captions import arrival, draw_caption, render as caption_render
 from .palette import Palette, bayer8, grade
 from .spec import TAIL_S, scene_render_spec
@@ -36,7 +36,7 @@ def engine_hash(archetype=None):
     global _ENGINE_HASH
     if _ENGINE_HASH is None:
         h = hashlib.sha1()
-        for name in ("palette.py", "ease.py", "font.py", "canvas.py", "scene.py", "props.py", "sims.py", "craft.py", "render.py"):
+        for name in ("palette.py", "ease.py", "font.py", "canvas.py", "scene.py", "props.py", "sims.py", "craft.py", "render.py", "refkit.py"):
             h.update((ROOT / "scripts" / "psl" / name).read_bytes().replace(b"\r\n", b"\n"))
         h.update((ROOT / "formats" / "preset.json").read_bytes().replace(b"\r\n", b"\n"))
         for f in sorted((ROOT / "assets" / "fonts").glob("*.json")):
@@ -54,6 +54,10 @@ def engine_hash(archetype=None):
 def scene_key(scene, film):
     payload = {"scene": scene_render_spec(scene), "seed": film.get("seed", 0), "grade": film.get("grade"),
                "fps": 24, "engine": engine_hash(scene["archetype"])}
+    extra = {k: scene[k] for k in refkit.SCENE_KEYS if k in scene}
+    extra.update({k: film[k] for k in ("palette_preset", "accent") if film.get(k)})
+    if extra:
+        payload["kit"] = extra
     return hashlib.sha1(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:14]
 
 
@@ -69,10 +73,15 @@ def render_scene(scene, film, fps=24):
     sys.path.insert(0, str(ROOT))
     from archetypes import build_scene
     pal = Palette()
+    scene = dict(scene, _accent=refkit.accent(film))
     sc = build_scene(scene, pal, film.get("seed", 0), fps)
     n = sc.frames
     tail = int(round(TAIL_S * fps))
-    g = _merge_grade(film.get("grade"), scene.get("grade"))
+    g = refkit.preset_grade(film, _merge_grade(film.get("grade"), scene.get("grade")))
+    lut = refkit.preset_remap(film, pal)
+    if lut is not None:
+        _q = pal.quantize
+        pal.quantize = lambda rgb, dither=True: lut[_q(rgb, dither)]
     frames = np.zeros((n + tail, sc.H, sc.W), dtype=np.uint8)
     subject, cams, parts = [], [], []
     for f in range(n + tail):
@@ -117,6 +126,7 @@ def render_scene(scene, film, fps=24):
                 cover |= arr[iy][:, ix][..., 3] > 0
         fg.append(float(cover.mean()))
     meta = sc.describe()
+    meta.update(refkit.meta_extras(sc))
     meta["foreground_share"] = round(sum(fg) / len(fg), 4)       # mean over start, middle and end
     meta.update({"tail": tail, "subject": subject, "parts": parts, "cams": cams, "asserts": asserts, "static_diff_px": static_diff,
                  "determinism_diff_px": int((again != frames[probe]).sum()),
@@ -143,14 +153,22 @@ def load_scene(path):
 
 def render_film(film, build_dir, workers=None, log=print):
     """Render every scene whose cache entry is missing. -> {scene id: cache path}, [ids rendered now]."""
+    errs = refkit.validate(film)
+    if errs:
+        raise ValueError("kit options: " + "; ".join(errs))
     cache = Path(build_dir) / "cache"
     cache.mkdir(parents=True, exist_ok=True)
+    if any(s.get("match") for s in film["scenes"]):
+        sys.path.insert(0, str(ROOT))
+        from archetypes import build_scene
+        film, rep = refkit.resolve_matches(film, build_scene, Palette())
+        write_json(Path(build_dir) / "match_cuts.json", {"scenes": rep, "note": "scene id, anchor offset px before, after"})
     paths, jobs = {}, []
     for s in film["scenes"]:
         p = cache / f"{s['id']}-{scene_key(s, film)}.npz"
         paths[s["id"]] = p
         if not p.exists():
-            jobs.append((s, {k: film.get(k) for k in ("seed", "grade")}, p))
+            jobs.append((s, {k: film.get(k) for k in ("seed", "grade", "palette_preset", "accent")}, p))
     rendered = [j[0]["id"] for j in jobs]
     if jobs:
         workers = workers or max(1, min(len(jobs), (os.cpu_count() or 2) - 1, 6))
@@ -209,8 +227,10 @@ def film_frames(film, tl, paths, captions=True, pal=None):
     """Generator of (frame index, palette-index frame) for the whole film, with transitions and captions."""
     pal = pal or Palette()
     cfg = caption_cfg(film)
-    caps = tl["captions"]
+    caps = refkit.caption_track(tl, film)
     fps = tl["fps"]
+    flash = refkit.flash_settings(film, pal)
+    in_place = cfg.get("arrival") == "in_place"
     prev_tail = None
     f_global = 0
     for si, s in enumerate(tl["scenes"]):
@@ -222,11 +242,13 @@ def film_frames(film, tl, paths, captions=True, pal=None):
             fr = frames[f]
             if prev_tail is not None and f < nt and kind != "cut" and f < len(prev_tail):
                 fr = transition(kind, prev_tail[f], fr, (f + 1) / (nt + 1))
+            if flash and si > 0 and kind == "cut" and f < flash[0]:
+                fr = refkit.flash_frame(fr, pal, flash[1], f, flash[0])
             if captions:
                 t = f_global / fps
                 for c in caps:
                     if c["t"] <= t < c["end"]:
-                        dy, fade = arrival(round((t - c["t"]) * fps))
+                        dy, fade = (0, 1.0) if in_place else arrival(round((t - c["t"]) * fps))
                         fr = draw_caption(fr, pal, c["text"], cfg, fade=fade, dy=dy,
                                           hide_numbers=t < c.get("reveal_t", c["t"]) - 1e-6)
                         break
