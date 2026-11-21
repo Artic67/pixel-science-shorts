@@ -65,6 +65,8 @@ Stage notes:
 
 - **Stage 0.** Pick a short slug. Default mood `wonder`, default length 55 s. Record both in `brief.json`
   (the command does it).
+  A film may override the word and length windows in `brief.json`:
+  `"format_overrides": {"script": {"words": [lo, hi]}, "duration_s": {"min": a, "max": b}}`. Nothing else can be overridden.
 - **Subagent prompts** are short: the film folder path, the role file path, the files to read, the file to
   write, and the check command to run before returning. Role files live in `KIT/references/roles/`.
 - **Stage 4 draft.** `build --draft` is silent and uses estimated timing. It catches picture gates early
