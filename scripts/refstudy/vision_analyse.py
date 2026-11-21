@@ -101,9 +101,9 @@ def main():
     # ---- technique tally
     syn = json.loads(Path(a.synonyms).read_text(encoding="utf-8")) if a.synonyms else {}
 
-    def canon(text):
+    def canon(text, kind):
         t = text.lower()
-        for name, keys in syn.items():
+        for name, keys in syn.get(kind, {}).items():
             if any(k.lower() in t for k in keys):
                 return name
         return "other: " + re.sub(r"\s+", " ", text.split(" (")[0].strip().lower())[:60]
@@ -113,7 +113,7 @@ def main():
         for v in prim:
             for e in prim[v][kind]:
                 nm = e.get("name") or e.get("what")
-                c = canon(nm + " " + (e.get(fld) or "") if kind != "steal" else nm)
+                c = canon(nm + " " + (e.get(fld) or "") if kind != "steal" else nm, kind)
                 tally[c]["videos" if groups[v] != "ours" else "ours"].add(v)
                 if kind == "steal":
                     tally[c]["params"].append(e["parameters"])
