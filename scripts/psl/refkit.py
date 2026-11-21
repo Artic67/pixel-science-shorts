@@ -345,7 +345,7 @@ def zoom_macro(sc, z):
     cam = {"moves": [move]}
     sc.spec = dict(sc.spec, camera=cam)
     sc.info["zoom_macro"] = {"dir": z.get("dir"), "t": [t0, t1], "zoom": [za, zb]}
-    ppm = z.get("px_per_m") or sc.px_per_m() or None
+    ppm = z.get("px_per_m") or (sc.px_per_m() if hasattr(sc, "px_per_m") else None)
     if not z.get("bar", True) or not ppm:
         return
     from .font import font

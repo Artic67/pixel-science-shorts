@@ -600,4 +600,6 @@ def run_all(film, tl, paths, film_dir, mp4, audio_report=None, log=print):
         gates["audio_hum"] = _ok(d["hum_mix"]["ok"], f"hum lines: {d['hum_mix']['lines']}")
         gates["audio_voice_schedule"] = _ok(d["voice_schedule"]["ok"] and not audio_report["voice_missing_files"],
                                             f"{d['voice_schedule']['scheduled']} voice files, each scheduled once; missing files {audio_report['voice_missing_files']}")
+    from . import refgates as RG                   # G37 to G40 (hard) and W1 to W4 (warnings); G41 is scale_measure
+    gates.update(RG.run(RG.Clip.from_ctx(c, mp4)))
     return gates, c
