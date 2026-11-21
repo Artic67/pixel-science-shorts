@@ -108,14 +108,18 @@ def build(film, tl, film_dir, log=print):
     tmp = adir / "mix_pre.wav"
     out = adir / "mix.wav"
     gain, limited = 1.0, 0.0
-    for attempt in range(5):                                # gain to -14 LUFS, limit, measure again
-        y, limited = limiter(mix * gain, cfg["true_peak_db"] - 0.6)
+    ceiling = cfg["true_peak_db"] - 0.6
+    for attempt in range(8):                                # gain to -14 LUFS, limit, measure again
+        y, limited = limiter(mix * gain, ceiling)
         write_wav(out, y)
         m = loudness(out)
         if m["I"] < -70:
             break
         err = cfg["lufs"] - m["I"]
-        if abs(err) <= 0.3:
+        over = m["TP"] - (cfg["true_peak_db"] - 0.05)       # the limiter is sample-peak; inter-sample peaks can pass it
+        if over > 0:
+            ceiling -= over + 0.1
+        if abs(err) <= 0.3 and over <= 0:
             break
         gain *= 10 ** (err / 20)
     tmp.unlink(missing_ok=True)

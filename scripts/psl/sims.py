@@ -62,8 +62,10 @@ def ballistic(v0, angle_deg=0.0, h0=0.0, g=9.81, drag_k=0.0, dur=60.0, dt=1 / 24
             x[i + 1], y[i + 1] = x[i], 0.0
             continue
         sp = math.hypot(vx[i], vy[i])
-        ax, ay = -drag_k * sp * vx[i], -g - drag_k * sp * vy[i]
-        vx[i + 1], vy[i + 1] = vx[i] + ax * dt, vy[i] + ay * dt
+        # Semi-implicit drag: v' = (v + g dt) / (1 + k |v| dt). Stable for any k and dt (explicit Euler blew up
+        # when k |v| dt > ~1, e.g. cloud droplets with a terminal speed of about 1 cm/s) and keeps sqrt(g/k) exact.
+        damp = 1.0 + drag_k * sp * dt
+        vx[i + 1], vy[i + 1] = vx[i] / damp, (vy[i] - g * dt) / damp
         x[i + 1], y[i + 1] = x[i] + vx[i + 1] * dt, y[i] + vy[i + 1] * dt
         if y[i + 1] <= 0 and i > 0 and t_ground is None:
             t_ground, impact = (i + 1) * dt, math.hypot(vx[i + 1], vy[i + 1])
@@ -134,3 +136,53 @@ class Flow:
             cx, cy = x - 0.5, y - 0.5
             x, y = 0.5 + cx * math.cos(a) - cy * math.sin(a), 0.5 + cx * math.sin(a) + cy * math.cos(a)
         return x % 1.0, y % 1.0
+
+
+def coupled_tmd(period_s, mu, zeta_b, zeta_d, tuning=None, forcing_period=None, warm=240.0, dur=60.0, dt=1 / 120):
+    """Building + tuned mass damper as a coupled 2-DOF oscillator (masses normalised, building mass 1).
+    x'' = -wb^2 x - 2 zb wb x' + mu (wd^2 z + 2 zd wd z') + F(t)
+    z'' = -wd^2 z - 2 zd wd z' - x''          (z: damper motion relative to its floor)
+    tuning: wd / wb; None uses Den Hartog's 1/(1+mu) (a textbook choice, not a measured value).
+    F(t) = sin(wf t), a steady wind push at forcing_period (default: the building period). The first `warm`
+    seconds are integrated and dropped so the sampled window starts in steady state.
+    Columns: x, v (building), z, w (damper relative), ball (x + z), each normalised by the window's peak of x
+    (x, ball) or z (z). .period is the measured period of x; .phase_deg is how far z lags x."""
+    wb = 2 * math.pi / period_s
+    f = 1 / (1 + mu) if tuning in (None, 0, 0.0) else tuning
+    wd = f * wb
+    wf = 2 * math.pi / (forcing_period or period_s)
+    n_w, n = int(warm / dt), int(dur / dt) + 2
+    N = n_w + n
+    s = np.zeros(4)
+
+    def der(t, y):
+        x, v, z, w = y
+        dz = -wd * wd * z - 2 * zeta_d * wd * w
+        a = -wb * wb * x - 2 * zeta_b * wb * v - mu * dz + math.sin(wf * t)
+        return np.array([v, a, w, dz - a])
+    out = np.zeros((N, 4))
+    for i in range(N):
+        out[i] = s
+        t = i * dt
+        k1 = der(t, s)
+        k2 = der(t + dt / 2, s + dt / 2 * k1)
+        k3 = der(t + dt / 2, s + dt / 2 * k2)
+        k4 = der(t + dt, s + dt * k3)
+        s = s + dt / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
+    w_ = out[n_w:]
+    xm = float(np.max(np.abs(w_[:, 0]))) or 1.0
+    zm = float(np.max(np.abs(w_[:, 2]))) or 1.0
+    x, v, z, w = w_[:, 0], w_[:, 1], w_[:, 2], w_[:, 3]
+    res = Sampled(dt, {"x": x / xm, "v": v / (xm * wb), "z": z / zm, "w": w / (zm * wb), "ball": (x + z) / zm,
+                       "raw_x": x, "raw_z": z})
+    up = np.where((x[:-1] < 0) & (x[1:] >= 0))[0]
+    res.period = float(np.mean(np.diff(up)) * dt) if len(up) > 1 else period_s
+    res.mu, res.tuning, res.zeta_b, res.zeta_d = mu, f, zeta_b, zeta_d
+    res.amp_ratio = zm / xm
+    zu = np.where((z[:-1] < 0) & (z[1:] >= 0))[0]
+    if len(up) and len(zu):
+        lag = [(zz - up[0]) * dt for zz in zu if zz > up[0]][:1]
+        res.phase_deg = float((lag[0] / res.period * 360.0) % 360.0) if lag else 0.0
+    else:
+        res.phase_deg = 0.0
+    return res

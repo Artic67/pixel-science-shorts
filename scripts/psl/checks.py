@@ -149,6 +149,8 @@ def check_script(film, facts_doc=None):
                 errs.append(f"{v['id']} caption: {prob}")
             if not any(hi for _, hi in parse(c["text"])):
                 errs.append(f"{v['id']} caption '{c['text']}': mark the key word or number with *asterisks*")
+            if re.search(r"_|\?{2,}|\[\s*\]|\bX{2,}\b|#{2,}", c["text"].replace("*", "")):
+                errs.append(f"{v['id']} caption '{c['text']}': blank or placeholder in the text; write the real words and numbers")
     beats = film.get("beats", {})
     ids = {v["id"] for _, v in lines}
     for key in ("open_loops", "surprise", "loop_back"):

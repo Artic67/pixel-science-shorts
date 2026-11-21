@@ -198,10 +198,10 @@ def resolve(film, voice=None, fps=24, wpm=165.0):
                 j = items.index(c)
                 if j > 0 and "at" not in c:                  # a later part arrives with its number, or evenly spaced
                     start = spoken[0][1] - 0.25 if spoken else t0 + (t1 - t0) * j / len(items)
-                start = max(start, 0.0 if not caps else caps[-1]["t"] + 0.8)
-                reveal = start
                 if spoken and spoken[0][1] - start > 0.4:
-                    reveal = spoken[0][1] - 0.25             # the caption is up; its number lands as it is said
+                    start = spoken[0][1] - 0.4               # the whole phrase, number included, lands as it is said
+                start = max(start, 0.0 if not caps else caps[-1]["t"] + 0.8)
+                reveal = start                               # no blank placeholders: a caption is never shown partly
                 caps.append({"t": start, "reveal": reveal, "text": c["text"], "voice": v["id"], "line_end": t1})
                 for num, ts in spoken:
                     tl["cues"].append({"number": num, "voice": v["id"], "scene": s["id"], "kind": "caption",

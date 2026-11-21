@@ -22,34 +22,67 @@ def _mask(fnt, word, cfg):
     return np.repeat(np.repeat(m, k, 0), k, 1) if k > 1 else m
 
 
+class Tok(tuple):
+    """(word, highlighted); .glue is True when the word follows the previous one with no space ("*FALL*?")."""
+    glue = False
+
+
 def parse(text):
-    """'A *KEY* WORD' -> [(word, highlighted)] in upper case."""
+    """'A *KEY* WORD' -> [(word, highlighted)] in upper case. Punctuation written straight after a highlight
+    ("*FALL*?", "*WATER ONLY*, NO AIR") is glued to it, so no space is drawn before it."""
     words = []
+    prev = ""
     for part in re.split(r"(\*[^*]+\*)", text.strip()):
+        if not part:
+            continue
         hi = part.startswith("*") and part.endswith("*") and len(part) > 2
-        for w in caps(part.strip("*")).split():
-            words.append((w, hi))
+        body = caps(part.strip("*") if hi else part)
+        for i, w in enumerate(body.split()):
+            t = Tok((w, hi))
+            t.glue = bool(words) and i == 0 and not body[:1].isspace() and not prev[-1:].isspace()
+            words.append(t)
+        prev = part
     return words
 
 
-def layout(text, cfg=None):
-    """Wrap into at most max_lines centred lines. Returns [[(word, hi), ...], ...]; raises if it cannot fit."""
+def _join(words):
+    return "".join(("" if getattr(t, "glue", False) or i == 0 else " ") + t[0] for i, t in enumerate(words))
+
+
+MARGIN_OUT_PX = 24      # clear space each side at output resolution (1080 wide), outline included
+
+
+def margin_px(width=270, out_width=1080):
+    """Minimum clear space each side, in internal pixels."""
+    return -(-MARGIN_OUT_PX * width // out_width)
+
+
+def max_line_width(cfg, width=270, out_width=1080):
+    """Widest line of letters that keeps the margin once the outline (one font pixel per side) is drawn."""
+    rim = int(cfg.get("scale", 1))
+    return min(int(cfg["max_width"]), width - 2 * (margin_px(width, out_width) + rim))
+
+
+def layout(text, cfg=None, width=270):
+    """Wrap into at most max_lines centred lines. Returns [[(word, hi), ...], ...]; raises if it cannot fit.
+    A line that would break the side margin wraps onto two lines; highlights stay on their words."""
     cfg = cfg or preset()["caption"]
     fnt = font(cfg["font"])
     words = parse(text)
-    full = _w(fnt, " ".join(w for w, _ in words), cfg)
-    if full <= cfg["max_width"]:
+    lim = max_line_width(cfg, width)
+    full = _w(fnt, _join(words), cfg)
+    if full <= lim:
         return [words]
     best = None
     for cut in range(1, len(words)):                       # balanced two-line break
-        a = _w(fnt, " ".join(w for w, _ in words[:cut]), cfg)
-        b = _w(fnt, " ".join(w for w, _ in words[cut:]), cfg)
-        if a <= cfg["max_width"] and b <= cfg["max_width"]:
+        a = _w(fnt, _join(words[:cut]), cfg)
+        b = _w(fnt, _join(words[cut:]), cfg)
+        if a <= lim and b <= lim and not getattr(words[cut], "glue", False):
             score = abs(a - b)
             if best is None or score < best[0]:
                 best = (score, cut)
     if best is None or cfg["max_lines"] < 2:
-        raise ValueError(f"caption does not fit {cfg['max_lines']} lines of {cfg['max_width']} px: '{text}'")
+        raise ValueError(f"caption does not fit {cfg['max_lines']} lines of {lim} px: '{text}'")
     return [words[:best[1]], words[best[1]:]]
 
 
@@ -62,16 +95,19 @@ def render(text, pal, cfg=None, size=(270, 480), hide_numbers=False):
         return _CACHE[key]
     W, H = size
     fnt = font(cfg["font"])
-    lines = layout(text, cfg)
+    lines = layout(text, cfg, W)
     ink = np.zeros((H, W), bool)
     amber = np.zeros((H, W), bool)
     boxes = []
     for li, words in enumerate(lines):
         y = cfg["top_y"] + li * cfg["line_pitch"]
-        total = _w(fnt, " ".join(w for w, _ in words), cfg)
+        total = _w(fnt, _join(words), cfg)
         x = (W - total) // 2
         x0 = x
-        for w, hi in words:
+        for wi, tok in enumerate(words):
+            w, hi = tok
+            if wi and getattr(tok, "glue", False):
+                x -= (fnt.space + 2 * TRACK) * int(cfg.get("scale", 1))
             m = _mask(fnt, w, cfg)
             h, ww = m.shape
             if hide_numbers and hi and any(ch.isdigit() for ch in w):

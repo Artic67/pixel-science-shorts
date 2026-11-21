@@ -51,6 +51,7 @@ class Scene:
         self._yy, self._xx = np.mgrid[0:self.H, 0:self.W].astype(np.float32)
         self._twos_cache = {}
         self.time_scale_note = None
+        self.time_scale_style = {}           # opt-in: {"size": 2, "plate": True} for a larger speed tag, lifted off the edge
         self.sizes = []                      # real-world sizes: {"name", "meters", "px", "plane", "symbol"}
         self.light_plan = {}                 # {"key": ..., "rim": ..., "practicals": [...]} written by the archetype
         self._placed = {}
@@ -115,10 +116,15 @@ class Scene:
         """Load assertion: bbox_fn(t) -> (x0, y0, x1, y1) must stay inside region (x0, y0, x1, y1)."""
         self.asserts.append((name, bbox_fn, region))
 
-    def size(self, name, meters, px, plane="main", symbol=False):
+    def size(self, name, meters, px, plane="main", symbol=False, drawn=None):
         """Declare the real-world size of something drawn: `meters` long and `px` pixels long on screen at rest.
-        Everything in one plane must share one scale; symbol=True marks a thing drawn larger than life on purpose."""
-        self.sizes.append({"name": name, "meters": float(meters), "px": float(px), "plane": plane, "symbol": bool(symbol)})
+        Everything in one plane must share one scale; symbol=True marks a thing drawn larger than life on purpose.
+        drawn: the size in px measured from the pixels the archetype actually painted (props.drawn_extent); the
+        scale-consistency gate checks it against `px` (the labelled size times the plane's scale)."""
+        rec = {"name": name, "meters": float(meters), "px": float(px), "plane": plane, "symbol": bool(symbol)}
+        if drawn is not None:
+            rec["drawn"] = float(drawn)
+        self.sizes.append(rec)
 
     def px_per_m(self, plane="main"):
         for s in self.sizes:
@@ -512,8 +518,11 @@ class Scene:
         tt = on_twos(t, self.fps)
         extra = []
         if self.time_scale_note:
-            extra.append({"id": "_speed", "type": "tag", "text": self.time_scale_note, "x": 8, "y": self.H - 16,
-                          "t": [0, self.dur]})
+            st = self.time_scale_style
+            sz = int(st.get("size", 1))
+            y_ = self.H - 16 if sz == 1 else self.H - 10 - fnt.cap_height * sz - int(st.get("lift", 0))
+            extra.append(dict({"id": "_speed", "type": "tag", "text": self.time_scale_note, "x": 8, "y": y_,
+                               "t": [0, self.dur]}, **{k: v for k, v in st.items() if k in ("size", "plate")}))
         for i, n in enumerate(list(notes) + extra):
             t0, t1 = n.get("t", [0, self.dur])
             if not (t0 <= t < t1):
@@ -549,7 +558,12 @@ class Scene:
                     log.append((nid, (bx, by - 10, bx + fnt.width(text), by - 10 + fnt.cap_height), text))
                 continue
             if kind == "tag":
-                box = draw_text(frame, text, int(n["x"]), int(n["y"]), col, fnt, dark)
+                scl = int(n.get("size", 1))
+                if n.get("plate"):                      # opt-in dark backing behind the text
+                    w_ = fnt.width(text) * scl
+                    frame[max(0, int(n["y"]) - 2):int(n["y"]) + fnt.cap_height * scl + 3,
+                          max(0, int(n["x"]) - 4):int(n["x"]) + w_ + 4] = dark
+                box = draw_text(frame, text, int(n["x"]), int(n["y"]), col, fnt, dark, scale=scl)
                 log.append((nid, box, text))
                 continue
             ax, ay, d = self._pos(n["anchor"], t) if "anchor" in n else (n.get("ax", 0), n.get("ay", 0), None)
@@ -571,6 +585,8 @@ class Scene:
                 _line(frame, sx, sy, mx, my, col, 1)
                 frame[max(0, sy - 1):sy + 2, max(0, sx - 1):sx + 2] = col
                 if shown:
+                    if n.get("plate"):                  # opt-in dark backing behind the text
+                        frame[max(0, ty - 3):ty + fnt.cap_height * scl + 3, max(0, tx - 4):tx + w + 4] = dark
                     box = draw_text(frame, shown, tx, ty, col, fnt, dark, scale=scl)
                     log.append((nid, (tx, ty, tx + w, ty + fnt.cap_height * scl), text))
             elif kind == "dim":
@@ -612,7 +628,8 @@ class Scene:
                 "lights": inf["lights"], "particles": inf["particles"], "kinds": sorted(inf["kinds"]),
                 "secondary": sorted(inf["secondary"]), "sim": inf["sim"],
                 "events": sorted(self.events), "values": sorted(self.values), "anchors": sorted(self.anchors),
-                "sizes": self.sizes, "light_plan": self.light_plan}
+                "sizes": self.sizes, "light_plan": self.light_plan, "ruler_ppm": inf.get("ruler_ppm"),
+                "parallax_depths": sorted(inf["depths"])}
 
 
 def _line(frame, x0, y0, x1, y1, col, width=1):

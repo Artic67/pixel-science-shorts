@@ -319,3 +319,428 @@ def noise_tex(cv, x, y, w, h, colors, seed, scale=10, thresholds=(0.45, 0.6)):
     for thr, c in zip(thresholds, colors):
         sub[on & (n > thr), :3] = cv.pal.c(c)[:3]
     cv.set(a)
+
+
+def glass_rain(cv, seed, t, amount=1.0, colors=("grey4", "blue1"), alpha=60, top=None):
+    """Rain running down a pane of glass right in front of the lens: faint thin trails with a brighter drop at the
+    foot, spread evenly over the whole canvas so any camera framing keeps the same share. Meant for a foreground
+    layer (depth above 1, static=False). amount 0..1 scales the number of trails (about 3.5% cover at 1 below top).
+    top: canvas y above which nothing is drawn (keeps the caption rows calm)."""
+    n = int(round(230 * max(0.0, amount)))
+    if n <= 0:
+        return
+    r = np.random.default_rng(seed)
+    x_lo, y_lo = -cv.ox, -cv.oy
+    span_y = cv.h + 60
+    top = y_lo if top is None else top
+    for i in range(n):
+        x = x_lo + r.random() * cv.w
+        y0 = r.random() * span_y
+        length = int(r.integers(18, 58))
+        speed = 2.0 + 9.0 * r.random()
+        col = colors[i % len(colors)]
+        foot = y_lo - 30 + (y0 + t * speed) % span_y
+        if foot < top:
+            continue
+        pts = [(round(x + math.sin((foot - k) / 11.0 + i)), round(foot - k)) for k in range(0, length + 1, 6)
+               if foot - k >= top]
+        if len(pts) > 1:
+            cv.line(pts, col, 1, alpha=alpha)
+        cv.rect(round(pts[0][0]), round(foot), 2, 2, "cream0", alpha=min(255, alpha * 2))
+
+
+def glass_rain_layer(sc, amount=1.0, depth=1.4, calm_rows=100):
+    """Add glass_rain as a foreground layer of scene sc, kept out of the top calm_rows frame rows (the caption zone)
+    under whatever camera the frame has."""
+    seed = sc.seed % 9973 + 17
+
+    def draw(cv, t):
+        cx, cy, z = sc.cam
+        zl, dy = sc._zy(z, depth)
+        top = sc.H / 2 + cy * dy + (calm_rows - sc.H / 2) / zl
+        glass_rain(cv, seed, t, amount, top=top)
+    sc.layer("glass_rain", draw, depth=depth, static=False)
+    sc.kind("rain on the glass")
+
+
+def corner_bushes(cv, t, sides=("right",), top=396, k=1.0, seed=7):
+    """Foreground corner bushes in home-view pixels with leaf texture and a lit rim (light from the upper right).
+    top is the bush crown row; k scales the bush; sides is any of 'left', 'right'. Static pixels apart from t."""
+    rng = np.random.default_rng(seed)
+    for side in sides:
+        sx = -1 if side == "left" else 1
+        cx = 135 + sx * (135 - int(14 * k))
+        cy = top + int(74 * k)
+        cv.ellipse(cx, cy, 46 * k, 75 * k, "green0")
+        cv.ellipse(cx - sx * 40 * k, cy + 30 * k, 30 * k, 48 * k, "green0")
+        cv.ellipse(cx - sx * 6 * k, top + 18 * k, 26 * k, 18 * k, "green1")
+        cv.arc(cx, cy, 45 * k, 74 * k, 230, 320, "green2", 1)
+        cv.speckle(cx - 60 * k, top - 4, 120 * k, 150 * k, ("green1", "green2", "ink"), 0.22, rng, mask_color="green0")
+
+
+
+# ---------- depth language shared by the exterior scenes (the hook still is the reference) ----------
+SKY_BANDS = {   # exact palette bands, top to bottom; seams are checker-dithered (banded dither, no in-between RGB)
+    "dusk": ["indigo", "violet0", "violet1", "mauve", "rose", "salmon", "orange", "gold"],
+    "dawn": ["violet0", "violet1", "mauve", "rose", "salmon", "gold", "cream0"],
+    "night": ["navy", "indigo", "violet0", "violet1", "mauve"],
+    "day": ["sky", "blue0", "blue1", "grey4", "cream1"],
+    "storm": ["slate0", "slate1", "slate2", "slate3", "grey1"],
+}
+HAZE = {        # far ridge (lighter, bluer, lower contrast than the near ones): body, shade, cap
+    "dusk": ("blue0", "slate3", "blue1"), "dawn": ("blue0", "slate3", "blue1"), "day": ("blue1", "blue0", "grey4"),
+    "night": ("violet1", "violet0", "slate3"), "storm": ("slate3", "slate2", "grey1"),
+}
+
+
+def sky_banded(cv, tod, y0, y1, seam=4):
+    """Sky in flat palette bands with a checker-dithered seam between neighbours (the hook's banded dither).
+    Exact palette colours survive the grade and quantize, so no in-between grey veil can appear."""
+    bands = SKY_BANDS[tod]
+    n = len(bands)
+    a = cv.get()
+    xs = np.arange(cv.w)
+    span = (y1 - y0) / n
+    for i, col in enumerate(bands):
+        top = int(round(y0 + i * span)) if i else -cv.oy
+        bot = int(round(y0 + (i + 1) * span)) if i < n - 1 else y1
+        r0, r1 = max(0, top + cv.oy), min(cv.h, bot + cv.oy)
+        if r1 > r0:
+            a[r0:r1, :, :3] = cv.pal.c(col)[:3]
+            a[r0:r1, :, 3] = 255
+        if i < n - 1:                                       # seam: 20%..80% of the next band, ordered pattern
+            nxt = cv.pal.c(bands[i + 1])[:3]
+            for k in range(seam):
+                y = bot - seam + k + cv.oy
+                if 0 <= y < cv.h:
+                    share = (k + 1) / (seam + 1)
+                    if abs(share - 0.5) < 0.11:
+                        m = (xs + y) % 2 == 0
+                    elif share < 0.5:
+                        m = ((xs + 2 * (y % 2)) % 4) == 0
+                    else:
+                        m = ((xs + 2 * (y % 2)) % 4) != 0
+                    a[y, m, :3] = nxt
+    cv.set(a)
+
+
+def haze_ridge(cv, base, amp, seed, tod="dusk"):
+    """The farthest mountain range: tall, pale and blue, with soft caps (atmospheric perspective)."""
+    body, shade, cap = HAZE[tod]
+    return mountains(cv, base, amp, seed, body, shade=None, snow=cap, snow_line=0.7, rough=0.68)
+
+
+def cumulus(cv, x, base, w, h, seed=None):
+    """One fair-weather cumulus: lobed crown, lit side toward a low sun at the upper right, rim light,
+    flat shaded base. (x, base) is the left end of the flat base."""
+    rng = np.random.default_rng(int(w * 7 + h) % 9973 if seed is None else seed)
+    lobes = []
+    for i in range(7):
+        u = (i + 0.5) / 7
+        r = h * (0.20 + 0.20 * math.sin(math.pi * u)) * (0.85 + 0.3 * rng.random())
+        lobes.append((x + u * w, base - h * 0.26 - r * 0.9 * math.sin(math.pi * u) ** 0.6, r))
+    lobes.append((x + w * 0.52, base - h * 0.62, h * 0.30))
+    for i in range(6):                                        # small cauliflower lobes on the crown
+        u = 0.2 + 0.6 * i / 5
+        lobes.append((x + u * w, base - h * (0.55 + 0.25 * math.sin(math.pi * u)), h * (0.09 + 0.05 * rng.random())))
+    cv.ellipse(x + w / 2, base - h * 0.2, w * 0.47, h * 0.17, "mauve")   # shaded underside, no gaps between lobes
+    for cx, cy, r in lobes:                                   # shade body
+        cv.ellipse(cx, cy, r, r * 0.92, "mauve")
+    for cx, cy, r in lobes:                                   # lit faces offset toward the sun
+        cv.ellipse(cx + r * 0.18, cy - r * 0.16, r * 0.82, r * 0.76, "cream0")
+    for cx, cy, r in lobes:
+        cv.ellipse(cx + r * 0.34, cy - r * 0.32, r * 0.42, r * 0.38, "cream1")
+    for cx, cy, r in lobes:                                   # lobe separations: shaded lower edge of each lit lobe
+        cv.arc(cx + r * 0.18, cy - r * 0.16, r * 0.82, r * 0.76, 30, 150, "grey4", 1)
+    for cx, cy, r in sorted(lobes, key=lambda l: l[1])[:3]:   # rim light on the top lobes only
+        cv.arc(cx, cy, r, r * 0.92, 300, 340, "gold", 1)
+    bh = max(3, h * 0.12)                                     # flat shaded base, thin, dithered up into the body
+    cv.rect(x + w * 0.05, base - bh, w * 0.9, bh, "mauve")
+    for yy in range(int(bh), int(bh) + 4):
+        for xx in range(int(x + w * 0.07), int(x + w * 0.93)):
+            if (xx + yy) % 2 == 0 and ((xx + yy) % 4 == 0 or yy < bh + 2):
+                cv.px(xx, base - yy, "mauve")
+    cv.rect(x + w * 0.08, base - 1, w * 0.84, 1, "violet1")
+    for k in range(int(w * h * 0.012)):                       # dithered transition, lit to shade
+        cx, cy, r = lobes[k % len(lobes)]
+        cv.px(cx - r * 0.5 + rng.random() * r * 0.4, cy + r * 0.2 + rng.random() * r * 0.5, "cream0" if k % 2 else "grey4")
+    return lobes
+
+
+def dither_shadow(cv, cx, cy, rx, ry, color="indigo", keep=None, step=2):
+    """A cloud shadow on the land: checker dither inside an ellipse, solid in a smaller core, drawn only on
+    pixels already painted (and, with keep=[colours], only on those colours)."""
+    a = cv.get()
+    X0, X1 = max(0, int(cx - rx) + cv.ox), min(cv.w, int(cx + rx) + cv.ox + 1)
+    Y0, Y1 = max(0, int(cy - ry) + cv.oy), min(cv.h, int(cy + ry) + cv.oy + 1)
+    if X1 <= X0 or Y1 <= Y0:
+        return
+    yy, xx = np.mgrid[Y0:Y1, X0:X1]
+    d = ((xx - cv.ox - cx) / rx) ** 2 + ((yy - cv.oy - cy) / ry) ** 2
+    sub = a[Y0:Y1, X0:X1]
+    ok = (d <= 1) & (sub[..., 3] > 0)
+    if keep:
+        hit = np.zeros(ok.shape, bool)
+        for c in keep:
+            hit |= (sub[..., :3] == np.array(cv.pal.c(c)[:3], np.uint8)).all(-1)
+        ok &= hit
+    pat = ((xx + yy) % step == 0) | (d < 0.35)
+    sub[ok & pat, :3] = cv.pal.c(color)[:3]
+    a[Y0:Y1, X0:X1] = sub
+    cv.set(a)
+
+
+PERSON_LOOKS = [
+    {"skin": "tan", "hair": "soot", "jacket": "rust", "shirt": "cream0", "legs": "slate2", "shoe": "umber"},
+    {"skin": "taupe", "hair": "umber", "jacket": "teal", "shirt": "cream1", "legs": "indigo", "shoe": "soot"},
+]
+_SHADE = {"rust": "maroon", "teal": "deep", "slate2": "slate1", "indigo": "navy", "tan": "taupe", "taupe": "umber",
+          "soot": "ink", "umber": "soot", "cream0": "grey2", "cream1": "grey3", "ochre": "brown"}
+
+
+def person(cv, x, feet, h, t, look=0, facing=1, rim="gold"):
+    """A person with realistic proportions (head one seventh of the height): legs in trousers, shoes, jacket
+    with sleeves, hands, neck, face and hair. Two-frame idle (0.5 s per frame): breath lifts head and shoulders,
+    the weight shifts to one leg, the arms swing out a pixel. Light from the upper right: the left part of every
+    body run is shaded, the right edge carries a rim. Below 26 px it falls back to the small rigged figure.
+    Returns the drawn box (x0, y0, x1, y1)."""
+    if h < 26:
+        return human(cv, x, feet, h, t, mode="idle", look=look, facing=facing)
+    L = PERSON_LOOKS[look % len(PERSON_LOOKS)]
+    fr = int(math.floor(t * 2)) % 2
+    up = max(1, round(h / 170)) * fr                  # breath: upper body up by a pixel or two on frame 1
+    sway = max(1, round(h / 200)) * fr                # arms out a pixel on frame 1
+    F = facing
+    before = cv.get().copy()
+    u = h / 7.0
+    y_of = lambda f: feet - f * h                      # height fraction -> y
+    crotch, knee, ankle = y_of(0.47), y_of(0.26), y_of(0.04)
+    hip_w, waist_w, sh_w = 0.12 * h, 0.105 * h, 0.13 * h
+    # legs: frame 1 shifts weight onto the far leg (its knee straight, the near knee eased out a pixel)
+    for side, ease in ((-1, 0), (1, fr)):
+        lx = x + side * 0.058 * h
+        kx = lx + side * (0.004 * h + ease)
+        ax = lx + side * 0.002 * h
+        cv.poly([(lx - 0.062 * h, crotch - 0.02 * h), (lx + 0.062 * h, crotch - 0.02 * h), (kx + 0.048 * h, knee),
+                 (ax + 0.038 * h, ankle), (ax - 0.038 * h, ankle), (kx - 0.048 * h, knee)], L["legs"])
+        cv.rect(ax - 0.04 * h, ankle - 0.01 * h, 0.08 * h, max(1, 0.012 * h), _SHADE.get(L["legs"], "ink"))  # hem
+        sx0 = ax - 0.045 * h if F > 0 else ax - 0.075 * h
+        cv.poly([(sx0, feet), (sx0 + 0.12 * h, feet), (sx0 + 0.11 * h, feet - 0.025 * h), (sx0 + 0.04 * h, ankle + 0.004 * h),
+                 (sx0 + 0.01 * h, ankle + 0.004 * h)], L["shoe"])
+    cv.poly([(x - hip_w, crotch - 0.05 * h), (x + hip_w, crotch - 0.05 * h), (x + 0.02 * h, crotch + 0.01 * h),
+             (x - 0.02 * h, crotch + 0.01 * h)], L["legs"])
+    # torso: jacket from shoulders to below the hips, shirt opening, placket, buttons
+    sh_y, waist_y, hem_y = y_of(0.815) - up, y_of(0.56), y_of(0.445)
+    cv.poly([(x - sh_w, sh_y + 0.01 * h), (x - 0.06 * h, sh_y - 0.01 * h), (x + 0.06 * h, sh_y - 0.01 * h), (x + sh_w, sh_y + 0.01 * h),
+             (x + waist_w, waist_y), (x + hip_w + 0.005 * h, hem_y), (x - hip_w - 0.005 * h, hem_y), (x - waist_w, waist_y)], L["jacket"])
+    cv.poly([(x - 0.035 * h, sh_y - 0.008 * h), (x + 0.035 * h, sh_y - 0.008 * h), (x, sh_y + 0.11 * h)], L["shirt"])
+    cv.line([(x, sh_y + 0.11 * h), (x, hem_y)], _SHADE.get(L["jacket"], "ink"))
+    for k in range(3):
+        cv.px(x + F * 0.012 * h, sh_y + (0.15 + 0.08 * k) * h, "gold")
+    # arms: sleeves to the wrist, hands; slightly bent at the elbow, swinging out a pixel on frame 1
+    for side in (-1, 1):
+        s0 = (x + side * (sh_w - 0.02 * h), sh_y + 0.02 * h)
+        el = (x + side * (sh_w + 0.012 * h + sway), y_of(0.6) - up * 0.5)
+        wr = (x + side * (sh_w + 0.005 * h + sway), y_of(0.475))
+        aw, fw = 0.032 * h, 0.026 * h
+        cv.poly([(s0[0] - aw, s0[1]), (s0[0] + aw, s0[1]), (el[0] + fw + 0.004 * h, el[1]), (el[0] - fw - 0.004 * h, el[1])], L["jacket"])
+        cv.poly([(el[0] - fw - 0.004 * h, el[1]), (el[0] + fw + 0.004 * h, el[1]), (wr[0] + fw, wr[1]), (wr[0] - fw, wr[1])], L["jacket"])
+        cv.rect(wr[0] - fw, wr[1] - 0.008 * h, 2 * fw, max(1, 0.012 * h), _SHADE.get(L["jacket"], "ink"))   # cuff
+        cv.ellipse(wr[0], wr[1] + 0.03 * h, 0.022 * h, 0.034 * h, L["skin"])
+    # neck, head, hair, face (three-quarter view toward `facing`)
+    head_cy = y_of(1) + 0.5 * u - up
+    cv.rect(x - 0.03 * h, head_cy + 0.35 * u, 0.06 * h, sh_y - head_cy - 0.3 * u, L["skin"])
+    hx = x + F * 0.01 * h
+    cv.ellipse(hx, head_cy, 0.39 * u, 0.5 * u, L["skin"])
+    cv.ellipse(hx + F * 0.18 * u, head_cy + 0.3 * u, 0.22 * u, 0.2 * u, L["skin"])                     # jaw toward facing
+    cv.ellipse(hx - F * 0.05 * u, head_cy - 0.24 * u, 0.41 * u, 0.3 * u, L["hair"])                   # hair cap
+    cv.ellipse(hx - F * 0.26 * u, head_cy - 0.02 * u, 0.16 * u, 0.36 * u, L["hair"])                  # back of the head
+    cv.ellipse(hx - F * 0.12 * u, head_cy + 0.04 * u, 0.06 * u, 0.1 * u, _SHADE.get(L["skin"], "umber"))  # ear
+    ex = hx + F * 0.2 * u
+    cv.rect(ex - 0.03 * u, head_cy - 0.02 * u, max(1, 0.07 * u), max(1, 0.06 * u), "ink")             # eye
+    cv.rect(ex - 0.07 * u, head_cy - 0.13 * u, max(1, 0.14 * u), max(1, 0.03 * u), L["hair"])         # brow
+    cv.px(hx + F * 0.39 * u, head_cy + 0.1 * u, _SHADE.get(L["skin"], "umber"))                       # nose tip
+    cv.rect(hx + F * 0.12 * u, head_cy + 0.28 * u, max(1, 0.12 * u), 1, _SHADE.get(L["skin"], "umber"))  # mouth
+    # light from the upper right: shade the left part of each horizontal run, rim the right edge of the figure
+    a = cv.get()
+    x0i, x1i = max(0, int(x - 0.3 * h) + cv.ox), min(cv.w, int(x + 0.3 * h) + cv.ox + 2)
+    y0i, y1i = max(0, int(feet - h - 2) + cv.oy), min(cv.h, int(feet) + cv.oy + 1)
+    sub, ref = a[y0i:y1i, x0i:x1i], before[y0i:y1i, x0i:x1i]
+    drawn = (sub != ref).any(-1)
+    lut = {tuple(int(v) for v in cv.pal.c(k)[:3]): cv.pal.c(v)[:3] for k, v in _SHADE.items()}
+    rimc = cv.pal.c(rim)[:3]
+    for r in range(drawn.shape[0]):
+        idx = np.flatnonzero(drawn[r])
+        if not len(idx):
+            continue
+        lo, hi = idx[0], idx[-1]
+        cut = lo + 0.22 * (hi - lo + 1) if F > 0 else hi - 0.22 * (hi - lo + 1)
+        for run in np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1):
+            edge = run[:2] if F > 0 else run[-2:]           # every part keeps a shaded edge on the far side
+            for c in run:
+                if (c < cut if F > 0 else c > cut) or c in edge:
+                    s_ = lut.get(tuple(int(v) for v in sub[r, c, :3]))
+                    if s_ is not None:
+                        sub[r, c, :3] = s_
+        if r > 2:
+            sub[r, idx[-1] if F > 0 else idx[0], :3] = rimc
+    a[y0i:y1i, x0i:x1i] = sub
+    cv.set(a)
+    return (x - 0.2 * h, feet - h, x + 0.2 * h, feet)
+
+
+def drawn_extent(before, after, axis=0):
+    """Measured size of what was drawn between two canvas snapshots: (first, last) row (axis 0) or column
+    (axis 1) index of changed pixels, or None. Used by the scale-consistency gate."""
+    ch = (before != after).any(-1)
+    hit = np.flatnonzero(ch.any(axis=1 - axis))
+    return (int(hit[0]), int(hit[-1])) if len(hit) else None
+
+
+# ---------- elephant (cloud-weight R5): one sprite design, side view, facing right, light from the upper right ----------
+ELEPHANT_FRAMES = 8                       # walk cycle frames (lateral-sequence walk: near hind, near fore, far hind, far fore)
+_ELE_CACHE = {}
+_ELE_TONES = {   # body, shade, dark (far legs, ear back), lit, outline
+    0: ("grey0", "slate3", "slate2", "grey1", "slate1"),
+    1: ("taupe", "grey0", "slate3", "grey2", "slate1"),
+}
+
+
+def _elephant_canvas(pal, S, frame, tone=0, rim="gold"):
+    """Draw one elephant sprite of shoulder height S px into its own canvas; feet on the canvas's bottom margin."""
+    from .canvas import Canvas
+    body, shade, dark, lit, line = _ELE_TONES.get(tone, _ELE_TONES[0])
+    W, H = int(S * 2.1) + 8, int(S * 1.25) + 8
+    cv = Canvas(W, H, pal)
+    cx, fy = W * 0.44, H - 4                 # body centre column, feet row
+    ph = frame / ELEPHANT_FRAMES
+
+    def P(u, v):
+        return cx + u * S, fy + v * S
+
+    def leg(hip_u, off, col, wid):
+        s = (ph + off) % 1.0
+        A = 0.16
+        if s < 0.35:                         # swing: foot lifts and moves forward
+            k = s / 0.35
+            fu, lift = -A + 2 * A * (0.5 - 0.5 * math.cos(math.pi * k)), 0.07 * math.sin(math.pi * k)
+        else:                                # stance: foot planted, body passes over it
+            k = (s - 0.35) / 0.65
+            fu, lift = A - 2 * A * k, 0.0
+        hx, hy = P(hip_u, -0.56)
+        kx, ky = P(hip_u + fu * 0.45 + (0.05 if s < 0.35 else 0.0), -0.28 - lift * 0.8)     # knee bends a little in the swing
+        fx_, fy_ = P(hip_u + fu, -lift)
+        w = wid * S / 2
+        cv.poly([(hx - w, hy), (hx + w, hy), (kx + w * 0.95, ky), (kx - w * 0.95, ky)], col)
+        cv.poly([(kx - w * 0.95, ky), (kx + w * 0.95, ky), (fx_ + w * 0.9, fy_), (fx_ - w * 0.9, fy_)], col)
+        cv.rect(fx_ - w * 1.05, fy_ - max(1, 0.06 * S), 2.1 * w, max(1, 0.06 * S), col)        # foot pad
+        if S >= 18:
+            for j in (-1, 1):                # toenails on the front of the foot
+                cv.px(fx_ + w * 0.55 + j * 0.0, fy_ - 1 - (j + 1) // 2 * max(1, int(0.03 * S)), "cream0")
+        return fx_
+
+    # far legs (darker, behind the body), then the far ear edge
+    leg(-0.30, 0.50, dark, 0.18)
+    leg(0.34, 0.75, dark, 0.18)
+    # tail behind the rump, swinging with the walk
+    sw = 0.05 * math.sin(2 * math.pi * ph)
+    cv.line([P(-0.56, -0.76), P(-0.63 + sw * 0.5, -0.58), P(-0.64 + sw, -0.42)], shade, max(1, int(0.035 * S)))
+    tx, ty = P(-0.64 + sw, -0.40)
+    cv.ellipse(tx, ty, max(1, 0.03 * S), max(1, 0.05 * S), line)
+    # body: shade mass first, lit mass on top shifted toward the sun (belly stays in shade)
+    for (u, v, rx, ry) in ((-0.02, -0.64, 0.55, 0.31), (0.22, -0.79, 0.27, 0.21), (-0.38, -0.73, 0.22, 0.21)):
+        cv.ellipse(*P(u, v), rx * S, ry * S, shade)
+    for (u, v, rx, ry) in ((0.0, -0.69, 0.52, 0.25), (0.23, -0.82, 0.25, 0.18), (-0.37, -0.76, 0.2, 0.18)):
+        cv.ellipse(*P(u, v), rx * S, ry * S, body)
+    cv.ellipse(*P(0.10, -0.86), 0.30 * S, 0.09 * S, lit)                  # lit back toward the sun
+    # near legs (body colour, shaded on the side away from the light)
+    for hip_u, off in ((-0.32, 0.0), (0.32, 0.25)):
+        leg(hip_u, off, body, 0.20)
+    # head with a domed forehead
+    cv.ellipse(*P(0.56, -0.84), 0.19 * S, 0.21 * S, body)
+    cv.ellipse(*P(0.55, -0.97), 0.13 * S, 0.09 * S, body)
+    if S >= 16:
+        cv.ellipse(*P(0.60, -0.97), 0.08 * S, 0.05 * S, lit)
+    else:                                                  # small sizes: fill the neck dip so the head reads as one dome
+        cv.ellipse(*P(0.43, -0.90), 0.13 * S, 0.11 * S, body)
+    # trunk: tapering beads from the face down to a curled tip, swinging with the walk
+    tsw = 0.035 * math.sin(2 * math.pi * ph + 1.2)
+    pts = [(0.70, -0.80), (0.76, -0.62), (0.79, -0.44), (0.80, -0.27), (0.79 + tsw * 0.6, -0.13), (0.83 + tsw, -0.05)]
+    n = 18
+    for i in range(n + 1):
+        a = i / n * (len(pts) - 1)
+        j = min(int(a), len(pts) - 2)
+        f = a - j
+        u = pts[j][0] + (pts[j + 1][0] - pts[j][0]) * f + tsw * (i / n) ** 2
+        v = pts[j][1] + (pts[j + 1][1] - pts[j][1]) * f
+        r = (0.085 - 0.045 * i / n) * S
+        x_, y_ = P(u, v)
+        cv.ellipse(x_ - 0.2, y_, max(0.6, r), max(0.6, r), shade if S < 14 else body)
+        if S >= 18 and i % 3 == 1 and i < n - 2:          # trunk wrinkles
+            cv.px(x_ - r * 0.6, y_, shade)
+    if S >= 14:
+        cv.line([P(0.78, -0.62), P(0.80, -0.30)], shade)   # shaded back edge of the trunk
+    # tusks
+    tw = 1 if S < 30 else 2
+    cv.line([P(0.66, -0.66), P(0.74, -0.55), P(0.86, -0.52)], "cream1", tw)
+    if S >= 18:
+        cv.px(*P(0.86, -0.52), "cream0")
+    # ear: large flap over the side of the head, flapping a little with the walk
+    flap = 1.0 + 0.07 * math.sin(2 * math.pi * ph * 2)
+    ex, ey = P(0.41, -0.73)                               # ear top stays under the head line
+    cv.ellipse(ex, ey, 0.18 * S * flap, 0.25 * S, dark if S >= 16 else shade)
+    cv.ellipse(ex + 0.02 * S, ey + 0.01 * S, 0.15 * S * flap, 0.22 * S, shade)
+    cv.ellipse(ex + 0.04 * S, ey - 0.02 * S, 0.11 * S * flap, 0.16 * S, body)
+    if S >= 14:
+        cv.arc(ex, ey, 0.17 * S * flap, 0.24 * S, 100, 250, dark, 1)
+        cv.arc(ex + 0.03 * S, ey, 0.09 * S, 0.17 * S, 280, 80, shade, 1)   # ear fold
+    # eye
+    exx, eyy = P(0.62, -0.90)
+    cv.px(exx, eyy, "ink")
+    if S >= 24:
+        cv.px(exx + 1, eyy, "ink")
+        cv.px(exx, eyy - 1, shade)
+    if S >= 24:                                            # skin creases on the near legs and the flank
+        for k in range(3):
+            cv.line([P(-0.32 - 0.05, -0.22 - 0.08 * k), P(-0.32 + 0.04, -0.21 - 0.08 * k)], shade)
+            cv.line([P(-0.18 + 0.12 * k, -0.52), P(-0.14 + 0.12 * k, -0.45)], shade)
+    # light: core shadow on the lower left edges, rim on the upper right, dark outline outside the silhouette
+    if S >= 12:
+        cv.shade(shade, 1, -1)
+    cv.rim(rim if S >= 12 else lit, 1, -1)
+    a = cv.get()
+    solid = a[..., 3] > 0
+    grow = solid.copy()
+    for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)) if S >= 16 else ((1, 0), (0, -1)):
+        grow |= np.roll(np.roll(solid, dy, 0), dx, 1)
+    ring = grow & ~solid
+    a[ring, :3] = pal.c(line)[:3]
+    a[ring, 3] = 255
+    cv.set(a)
+    return cv, (cx, fy)
+
+
+def elephant(cv, x, feet, S, phase, tone=0, rim="gold"):
+    """One elephant (shoulder height S px) with its feet at row `feet` and its body centre at column x, walking right.
+    phase in 0..1 picks the walk-cycle frame. Sprites are cached per (size, frame)."""
+    S = max(6, int(round(S)))
+    fr = int(phase * ELEPHANT_FRAMES) % ELEPHANT_FRAMES
+    key = (id(cv.pal), S, fr, tone, rim)
+    if key not in _ELE_CACHE:
+        _ELE_CACHE[key] = _elephant_canvas(cv.pal, S, fr, tone, rim)
+    spr, (ox, oy) = _ELE_CACHE[key]
+    cv.blit(spr, x - ox, feet - oy)
+    return spr
+
+
+def elephant_extent(pal, S):
+    """Measured shoulder height and overall length in px of the sprite at shoulder height S (scale gate)."""
+    from .canvas import Canvas
+    spr, (ox, oy) = _elephant_canvas(pal, int(round(S)), 0)
+    a = spr.get()[..., 3] > 0
+    rows = np.flatnonzero(a.any(1))
+    # shoulder: the column over the shoulder hump (u = 0.22), feet row to the first painted row (outline excluded)
+    col = int(round(ox + 0.22 * S))
+    hit = np.flatnonzero(a[:, col])
+    shoulder = (int(oy) - int(hit[0])) if len(hit) else 0
+    return shoulder, int(rows[-1] - rows[0] + 1)
