@@ -77,8 +77,9 @@ def test_fix4_options_build_and_stay_in_frame(pal):
                     "inset_scale": 1.9},
                    {"view": "twin", "mode": "still", "time_scale": 3.0, "label_scale": 2}):
         sc = _scene(pal, params)
-        base = _scene(pal, {k: v for k, v in params.items()
-                            if k not in ("label_scale", "ball_key", "sun_halo", "inset_callout")})
+        base = _scene(pal, dict({k: v for k, v in params.items()
+                                 if k not in ("label_scale", "ball_key", "sun_halo", "inset_callout")},
+                                label_scale=1))           # the old default; label_scale is 2 by default now
         a = sc.render(30)
         assert (a != base.render(30)).any()
         for name, fn, region in sc.asserts:
