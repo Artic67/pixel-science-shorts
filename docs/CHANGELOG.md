@@ -1,5 +1,16 @@
 # Changelog
 
+## sunlight-age phase 5
+
+- G39 covers every text the kit draws: Canvas.text logs its ink box, the scene projects it through the camera into
+  `layer_text_log`; screen-fixed effects log with `Scene.log_text`. Scale bar lengths go to `scale_bar_log`.
+- New hard gates: G43 opening motion, G44 coherent-motion floor (2 s windows), G45 caption length against the scale bar.
+- Scale bar labels: thousands separators, KM / M / CM / MM only (below 1 mm in CM, "0.05 CM"); no micro sign.
+- Labels: `"leader": false`. Film audio: `"tempo_lock": true` keeps the voice speed (the build stops when over length).
+- bk_sun_interior: scale-2 in-scene text with plates, bold zigzag with a fading trail, hook beats (`hook`), granulation
+  zoom (`zoom_look`), full-width range chart with light fronts at c, a stream of light fronts in travel.
+- Helpers: bk_g39_old.py (G39 on a finished film, fresh render), bk_look_compare.py, bk_before_after.py.
+
 ## refstudy-fixes (reference study phase 4)
 
 - G42 scale gate (hard): drawn size against real size (parts and axes), no objects 20x apart in one shot without a

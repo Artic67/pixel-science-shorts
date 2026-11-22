@@ -145,7 +145,10 @@ def fit_length(film, reg, d, engine, log):
     notes = []
     work = copy.deepcopy(film)
     res, tl = spec.resolve(work, reg)
-    if tl["duration"] > lim["max"] - 0.3 and reg:
+    locked = bool((film.get("audio") or {}).get("tempo_lock"))   # the user fixed the voice speed: never retime it
+    if locked and tl["duration"] > lim["max"]:
+        raise SystemExit(f"tempo_lock: the film runs {tl['duration']:.2f} s, over the {lim['max']} s window; shorten gaps or pads")
+    if tl["duration"] > lim["max"] - 0.3 and reg and not locked:
         voice_total = sum(v["dur"] for v in tl["voice"])
         over = tl["duration"] - (lim["max"] - 1.0)
         tempo = min(1.15, voice_total / max(1.0, voice_total - over))

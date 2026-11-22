@@ -109,12 +109,15 @@ def render_scene(scene, film, fps=24):
     # frozen-time frames for the static-layer gate: animation time held, frame counter running. These probe renders
     # write labels for frames 0, 1, 7 and the probe frame at frozen time; the label log keeps the in-order frames.
     log_in_order = {f: list(v) for f, v in sc.text_log.items()}
+    layer_in_order = {f: list(v) for f, v in sc.layer_text_log.items()}
+    bars_in_order = dict(sc.scale_bar_log)
     frozen = [pal.quantize(grade(sc.render(f, freeze=sc.dur * 0.5), g)) for f in (0, 1, 7)]
     static_diff = int(max((frozen[0] != frozen[1]).sum(), (frozen[0] != frozen[2]).sum()))
     # a frame rendered out of order must equal the one rendered in order
     probe = min(n - 1, 5)
     again = pal.quantize(grade(sc.render(probe), g))
     sc.text_log = log_in_order
+    sc.layer_text_log, sc.scale_bar_log = layer_in_order, bars_in_order
     # share of the frame covered by foreground layers (depth above 1), sampled at three moments
     fg = []
     for f in (0, n // 2, n - 1):
@@ -138,6 +141,8 @@ def render_scene(scene, film, fps=24):
     meta.update({"tail": tail, "subject": subject, "parts": parts, "cams": cams, "asserts": asserts, "static_diff_px": static_diff,
                  "determinism_diff_px": int((again != frames[probe]).sum()),
                  "text_log": {str(f): [[i, list(map(int, b)), t] for i, b, t in v] for f, v in sc.text_log.items() if v and f < n},
+                 "layer_text_log": {str(f): [[i, list(map(int, b)), t] for i, b, t in v] for f, v in sc.layer_text_log.items() if v and f < n},
+                 "scale_bar_log": {str(f): m for f, m in sc.scale_bar_log.items() if f < n},
                  "time_scale_note": sc.time_scale_note, "grade": g})
     return frames, meta
 

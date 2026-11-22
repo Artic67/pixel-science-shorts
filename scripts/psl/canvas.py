@@ -47,6 +47,7 @@ class Canvas:
         self.w, self.h, self.pal, self.ox, self.oy = int(w), int(h), pal, int(ox), int(oy)
         self.im = Image.new("RGBA", (self.w, self.h), self._c(fill) if fill is not None else (0, 0, 0, 0))
         self.d = _Draw(self.im, self.ox, self.oy)
+        self.texts = []                  # [(text, ink box in home-view px)]: G39 measures every text the kit draws
 
     def _c(self, color, alpha=255):
         if color is None:
@@ -97,6 +98,8 @@ class Canvas:
         box = draw_text(rgb, s, int(x) + self.ox, int(y) + self.oy, self.pal.c(color), font(fnt), self.pal.c(outline) if outline else None, align, scale)
         a[..., 3][(rgb != before).any(-1)] = 255
         self.set(a)
+        if box[2] > box[0]:
+            self.texts.append((s, (box[0] - self.ox, box[1] - self.oy, box[2] - self.ox, box[3] - self.oy)))
         return box
 
     def blit(self, src, x, y):
@@ -126,6 +129,7 @@ class Canvas:
         c.w, c.h, c.pal, c.ox, c.oy = self.w, self.h, self.pal, self.ox, self.oy
         c.im = self.im.copy()
         c.d = _Draw(c.im, c.ox, c.oy)
+        c.texts = list(self.texts)
         return c
 
     # ---- gradients and textures ----

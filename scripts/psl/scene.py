@@ -57,6 +57,9 @@ class Scene:
         self.moves = []
         self.cam = (0.0, 0.0, 1.0)
         self.text_log = {}                   # frame -> [(annotation id, bbox, text)]
+        self.layer_text_log = {}             # frame -> [(layer or fx name, screen bbox, text)]: text drawn by the archetype
+        self.scale_bar_log = {}              # frame -> metres of the screen scale bar shown on that frame
+        self._frame_texts = []
         self._yy, self._xx = np.mgrid[0:self.H, 0:self.W].astype(np.float32)
         self._twos_cache = {}
         self.time_scale_note = None
@@ -95,12 +98,31 @@ class Scene:
             cv = self.canvas()
             draw(cv, 0.0)
             it["arr"] = np.array(cv.im)
+            it["texts"] = list(cv.texts)
         self.items.append(it)
         self.info["depths"].add(round(float(depth), 2))
         return it
 
     def fx(self, name, fn):
         self.items.append({"kind": "fx", "name": name, "fn": fn})
+
+    def log_text(self, name, box, text):
+        """Screen-space text drawn by an effect (a screen-fixed scale bar label): G39 measures it like a label."""
+        self._frame_texts.append((name, tuple(int(round(v)) for v in box), text))
+
+    def log_bar(self, metres):
+        self._bar_now = float(metres)
+
+    def _log_layer_texts(self, it, texts, t):
+        cx, cy, z = self.cam
+        dx, dy = round(it["drift"][0] * t), round(it["drift"][1] * t)
+        for text, (x0, y0, x1, y1) in texts:
+            ax, ay = self.project(x0 + dx, y0 + dy, it["depth"])
+            bx, by = self.project(x1 + dx, y1 + dy, it["depth"])
+            box = (math.floor(ax), math.floor(ay), math.ceil(bx), math.ceil(by))
+            if box[2] <= 0 or box[3] <= 0 or box[0] >= self.W or box[1] >= self.H:
+                continue                                 # off screen under this camera
+            self._frame_texts.append(("layer:" + it["name"], box, text))
 
     def kind(self, *names):
         """Register distinct sprite or tile types drawn by the archetype (for the detail floor)."""
@@ -270,6 +292,11 @@ class Scene:
         while the frame counter runs (the static-layer test uses it)."""
         t = f / self.fps if freeze is None else freeze
         frame = self._compose(t, f)
+        self.layer_text_log[f] = list(self._frame_texts)
+        if self._bar_now is not None:
+            self.scale_bar_log[f] = self._bar_now
+        else:
+            self.scale_bar_log.pop(f, None)
         self._annotate(frame, t, f)
         return frame
 
@@ -277,6 +304,7 @@ class Scene:
         """All layers and effects under the current camera, without annotations."""
         self.t, self.f = t, f
         self.cam = self.camera_at(t)
+        self._frame_texts, self._bar_now = [], None
         frame = np.zeros((self.H, self.W, 3), dtype=np.float32)
         for it in self.items:
             if it["kind"] == "fx":
@@ -284,19 +312,23 @@ class Scene:
                 continue
             if it["static"]:
                 arr = it["arr"]
+                texts = it.get("texts", [])
             elif it["twos"]:
                 tt = on_twos(t, self.fps)
                 hit = self._twos_cache.get(it["name"])
                 if hit is None or hit[0] != tt:
                     cv = self.canvas()
                     it["draw"](cv, tt)
-                    hit = (tt, np.array(cv.im))
+                    hit = (tt, np.array(cv.im), list(cv.texts))
                     self._twos_cache[it["name"]] = hit
-                arr = hit[1]
+                arr, texts = hit[1], hit[2]
             else:
                 cv = self.canvas()
                 it["draw"](cv, t)
                 arr = np.array(cv.im)
+                texts = cv.texts
+            if texts:
+                self._log_layer_texts(it, texts, t)
             iy, ix = self._maps(it["depth"], it["drift"], t)
             src = arr[iy][:, ix]
             a = src[..., 3]
@@ -560,9 +592,8 @@ class Scene:
                     _line(frame, bx, by, bx + bw, by, col, 1)
                     for ex_ in (bx, bx + bw):
                         _line(frame, ex_, by - 3, ex_, by + 3, col, 1)
-                    unit = [(1000, "KM"), (1, "M"), (0.01, "CM"), (0.001, "MM"), (1e-6, "\u00b5M")]
-                    u = next((u for u in unit if val >= u[0] * 0.999), unit[-1])
-                    text = f"{val / u[0]:g} {u[1]}"
+                    from .refkit import fmt_m           # thousands separators; no micro sign in the caps font
+                    text = fmt_m(val)
                     draw_text(frame, text, bx, by - 10, col, fnt, dark)
                     log.append((nid, (bx, by - 10, bx + fnt.width(text), by - 10 + fnt.cap_height), text))
                 continue
@@ -590,9 +621,10 @@ class Scene:
                 ex = tx - 3 if tx > sx else tx + w + 2
                 ey = ty + (fnt.cap_height * scl) // 2
                 mx, my = snap(lerp(sx, ex, grow)), snap(lerp(sy, ey, grow))
-                _line(frame, sx, sy + 1, mx, my + 1, dark, 1)
-                _line(frame, sx, sy, mx, my, col, 1)
-                frame[max(0, sy - 1):sy + 2, max(0, sx - 1):sx + 2] = col
+                if n.get("leader", True):               # "leader": false for a label that sits on its own mark
+                    _line(frame, sx, sy + 1, mx, my + 1, dark, 1)
+                    _line(frame, sx, sy, mx, my, col, 1)
+                    frame[max(0, sy - 1):sy + 2, max(0, sx - 1):sx + 2] = col
                 if shown:
                     if n.get("plate"):                  # opt-in dark backing behind the text
                         frame[max(0, ty - 3):ty + fnt.cap_height * scl + 3, max(0, tx - 4):tx + w + 4] = dark

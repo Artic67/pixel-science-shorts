@@ -410,11 +410,14 @@ def nice_bar(m_per_px, lo=18, hi=56):
 
 
 def fmt_m(m):
-    for unit, k in (("KM", 1e3), ("M", 1.0), ("CM", 1e-2), ("MM", 1e-3), ("UM", 1e-6), ("NM", 1e-9)):
+    """Scale-bar label in KM, M, CM or MM with thousands separators ('200,000 KM'). Below 1 mm the length is written
+    in CM ('0.05 CM'): the caps pixel font has no micro sign, and 'UM' reads as a word."""
+    for unit, k in (("KM", 1e3), ("M", 1.0), ("CM", 1e-2), ("MM", 1e-3)):
         if m >= k * 0.999:
             v = m / k
-            return (f"{v:.0f}" if v >= 1 else f"{v:g}") + " " + unit
-    return f"{m:g} M"
+            return (f"{v:,.0f}" if v >= 1 else f"{v:g}") + " " + unit
+    v = m / 1e-2
+    return f"{float(f'{v:.3g}'):f}".rstrip("0").rstrip(".") + " CM"
 
 
 def zoom_macro(sc, z):

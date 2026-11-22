@@ -60,7 +60,10 @@ Values: `steps`, `years`, `straight_s`, `m_per_px`, `front_pct`, `light_pct`
 | `core` | `0.8` | core brightness 0..1 (animatable) |
 | `rays` | `0.0` | cutaway: light leaving the surface 0..1 (animatable) |
 | `walk_steps` | `12.0` | zigzag steps drawn so far in the callout, lens or race magnifier (animatable) |
-| `step_px` | `14` | drawn length of one step in the walk lens, px (callouts use 10) |
+| `step_px` | `14` | drawn length of one step in the walk lens, px |
+| `call_step_px` | `14` | cutaway: drawn length of one step in the core callout, px |
+| `hook` | `0` | cutaway: 1 adds the opening beats: photon bursts from the core with trails (0.15, 1.35, 2.55 s) and a ring pulse (0.5, 1.7 s) |
+| `zoom_look` | `"granule"` | zoom: granule (amber granulation cells with dark lanes, film luma range) or p4 (the phase 4 plasma field) |
 | `step_cm` | `0.09` | real mean step length, cm (Mitalas and Sills 1992: 0.090 cm) |
 | `sun_km` | `695700.0` | solar radius, km (NASA NSSDC) |
 | `zoom_log` | `0.0` | zoom: 0 the whole Sun .. 1 one step 60 px long; the scale is exponential in it (animatable) |

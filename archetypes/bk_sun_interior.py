@@ -21,7 +21,10 @@ PARAMS = {
     "core": (0.8, "core brightness 0..1 (animatable)"),
     "rays": (0.0, "cutaway: light leaving the surface 0..1 (animatable)"),
     "walk_steps": (12.0, "zigzag steps drawn so far in the callout, lens or race magnifier (animatable)"),
-    "step_px": (14, "drawn length of one step in the walk lens, px (callouts use 10)"),
+    "step_px": (14, "drawn length of one step in the walk lens, px"),
+    "call_step_px": (14, "cutaway: drawn length of one step in the core callout, px"),
+    "hook": (0, "cutaway: 1 adds the opening beats: photon bursts from the core with trails (0.15, 1.35, 2.55 s) and a ring pulse (0.5, 1.7 s)"),
+    "zoom_look": ("granule", "zoom: granule (amber granulation cells with dark lanes, film luma range) or p4 (the phase 4 plasma field)"),
     "step_cm": (0.09, "real mean step length, cm (Mitalas and Sills 1992: 0.090 cm)"),
     "sun_km": (695700.0, "solar radius, km (NASA NSSDC)"),
     "zoom_log": (0.0, "zoom: 0 the whole Sun .. 1 one step 60 px long; the scale is exponential in it (animatable)"),
@@ -59,7 +62,8 @@ RACE = {"core": 440, "surf": 150, "xl": 70, "xr": 200, "w": 34}
 RACE_LENS_C, RACE_LENS_R = (200, 286), 46
 TRAV_SUN, TRAV_EARTH = (44, 432), (228, 164)
 TRAV_CALL_C, TRAV_CALL_R = (176, 262), 40
-RANGE_Y, RANGE_X0, RANGE_X1 = 204, 28, 242
+RANGE_Y, RANGE_X0, RANGE_X1 = 214, 22, 250
+RANGE_PANEL, RANGE_LIMB = (4, 106, 266, 306), 392   # chart: full width, upper two thirds; limb top below it
 FORE_CORNERS = {"cutaway": ("bl", "br"), "zoom": ("tl", "tr"), "walk": ("bl", "br"), "race": ("tl", "tr"),
                 "range": ("bl", "br"), "travel": ("tl", "br")}   # foreground dust kept clear of each mode's subject and bars
 
@@ -173,18 +177,22 @@ def _over(cv, a):
     cv.set(base)
 
 
-def _bar(cv, x, y, m_per_px, lo=14, hi=48):
-    """In-scene scale bar (a callout's own bar): round length, end ticks, label. -> (metres, px)."""
+def _bar(cv, x, y, m_per_px, lo=14, hi=48, label="above"):
+    """In-scene scale bar (a callout's own bar): round length, end ticks, label at 40 px glyph height on the
+    1080x1920 output (scale 2), above or below the bar. -> (metres, px)."""
     bar = refkit.nice_bar(m_per_px, lo, hi)
     if bar is None:
         return None
     m, px = bar
     x0 = int(round(x - px / 2))
+    lab = refkit.fmt_m(m)
+    lw, ly = font("label8").width(lab) * 2, (y - 14 if label == "above" else y + 7)
+    cv.rect(int(x - lw / 2) - 5, ly - 5, lw + 10, 20, "navy")
     cv.rect(x0 - 1, y - 1, px + 2, 4, "navy")
     cv.rect(x0, y, px, 2, "cream1")
     cv.rect(x0, y - 2, 1, 6, "cream1")
     cv.rect(x0 + int(round(px)) - 1, y - 2, 1, 6, "cream1")
-    cv.text(refkit.fmt_m(m), x, y - 10, color="cream1", outline="navy", align="center")
+    cv.text(lab, x, ly, color="cream1", outline="navy", align="center", scale=2)
     return m, px
 
 
@@ -201,13 +209,19 @@ def _path(cv, pts, n, c, flash_at_vertex=True):
     k = max(0, min(k, len(pts) - 2))
     fr = _clamp(n - k)
     pp = [(c[0] + x, c[1] + y) for x, y in pts]
-    for i in range(k):
-        col = "gold" if i >= k - 4 else "orange"
-        cv.line([pp[i], pp[i + 1]], col)
-        cv.px(pp[i + 1][0], pp[i + 1][1], "cream0")
     hx = pp[k][0] + (pp[k + 1][0] - pp[k][0]) * fr
     hy = pp[k][1] + (pp[k + 1][1] - pp[k][1]) * fr
-    cv.line([pp[k], (hx, hy)], "cream1")
+    for i in range(max(0, k - 5), k):                     # dark under-stroke under the newest steps: they read on any plasma
+        cv.line([pp[i], pp[i + 1]], "navy", width=4)
+    cv.line([pp[k], (hx, hy)], "navy", width=4)
+    for i in range(k):                                    # fading trail: newest 5 steps cream, then gold, then thin orange
+        age = k - i
+        col, wd = ("cream1", 2) if age <= 5 else (("gold", 2) if age <= 10 else ("orange", 1))
+        cv.line([pp[i], pp[i + 1]], col, width=wd)
+    for i in range(max(0, k - 5), k):
+        cv.rect(pp[i + 1][0] - 1, pp[i + 1][1] - 1, 3, 3, "gold")
+    cv.line([pp[k], (hx, hy)], "cream1", width=2)
+    cv.ellipse(hx, hy, 4, 4, "gold")
     if flash_at_vertex and fr < 0.3 and k > 0:            # absorbed and given off again: the atom flashes
         r = 2 + int(3 * (0.3 - fr) / 0.3)
         cv.ellipse(pp[k][0], pp[k][1], r, r, None, outline="cream1")
@@ -366,7 +380,9 @@ def _cutaway(sc, pt, sun_m):
     sc.layer("sun", sun, depth=1.0, static=False, twos=True)
     sc.kind("photosphere", "granule", "core", "radiative zone", "convection cell", "cutaway face", "light front")
     sc.secondary("convection roll")
-    step_px = 10
+    if float(P("hook")) > 0:
+        _hook(sc, c, R)
+    step_px = int(P("call_step_px"))
     pts = _walk(sc.seed % 9973, 80, step_px, CALL_R - 8)
 
     def lens(cv, t):
@@ -401,6 +417,39 @@ def _cutaway(sc, pt, sun_m):
     sc.info["sim"] = "seeded fixed-step random walk (absorb, re-emit in a random direction)"
 
 
+HOOK_BURSTS, HOOK_RINGS = (0.15, 1.35, 2.55), (0.5, 1.7)
+
+
+def _hook(sc, c, R):
+    """Opening beats on the cutaway: photon bursts from the core with trails, and a ring pulse through the cut face."""
+    rng = np.random.default_rng(sc.seed % 9973 + 11)
+    dirs = [[math.radians(float(a)) for a in np.sort(rng.uniform(-84, -6, 6))] for _ in HOOK_BURSTS]
+
+    def hook(cv, t):
+        for tr in HOOK_RINGS:                             # a hot ring leaves the core through the cut quarter
+            u = (t - tr) / 0.9
+            if 0 <= u <= 1:
+                rr = 14 + u * (R - 16)
+                for w_ in range(6 if u < 0.6 else 3):
+                    cv.arc(c[0], c[1], rr - w_, rr - w_, 270, 360, "cream1" if w_ < 2 else "gold")
+        for tb, ds in zip(HOOK_BURSTS, dirs):              # a burst of photons out of the core, each with a trail
+            u = (t - tb) / 0.7
+            if 0 <= u <= 1:
+                for a in ds:
+                    d = 10 + u * (R - 2)
+                    ca, sa = math.cos(a), math.sin(a)
+                    tail, mid = max(6.0, d - 30), max(6.0, d - 14)
+                    cv.line([(c[0] + tail * ca, c[1] + tail * sa), (c[0] + mid * ca, c[1] + mid * sa)], "orange", width=3)
+                    cv.line([(c[0] + mid * ca, c[1] + mid * sa), (c[0] + d * ca, c[1] + d * sa)], "gold", width=3)
+                    cv.ellipse(c[0] + d * ca, c[1] + d * sa, 3, 3, "cream1")
+    sc.layer("hook_burst", hook, depth=1.0, static=False)
+    sc.kind("photon burst", "ring pulse")
+    for tb in HOOK_BURSTS:
+        sc.event(tb, "photon burst")
+    for tr in HOOK_RINGS:
+        sc.event(tr, "ring pulse")
+
+
 def _head(pts, n, c):
     k = max(0, min(int(math.floor(n)), len(pts) - 2))
     fr = _clamp(n - k)
@@ -423,6 +472,10 @@ def _zoom(sc, pt, sun_m):
     rr_ = np.random.default_rng(sc.seed % 9973 + 5)
     extra = [math.radians(float(a)) for a in rr_.uniform(0, 360, 12)]
     th = np.arctan2(pt.yy - c[1], pt.xx - c[0])
+    look = str(P("zoom_look"))
+    gramp = np.stack([pt.C[n] for n in ("umber", "maroon", "brown", "rust", "ochre", "orange")])
+    iy_, ix_ = np.indices(pt.xx.shape)
+    bay = (((ix_ + iy_) % 2) * 0.5 + (iy_ % 2) * 0.25 + 0.125).astype(np.float32)   # 2x2 ordered threshold
 
     def world(cv, t):
         s = mpp(t)
@@ -446,6 +499,9 @@ def _zoom(sc, pt, sun_m):
         col = col * (0.84 + 0.3 * tx_)[..., None]
         topk = np.clip((pt.yy - 70) / 50, 0, 1)[..., None]   # calm, darker field under the caption
         col = col * (0.5 + 0.5 * topk)
+        if look == "granule":
+            col = _granule_field(pt, col, r, dx, dy, s, t, float(P("zoom_log", t)), gramp, bay)
+            dk = 0.0
         if dk > 0:                                        # close in: plasma cells in exact palette colours (edges, no dither)
             d2 = (pt.xx - c[0]) ** 2 + (pt.yy - c[1]) ** 2
             lv = np.floor(np.clip(tx_, 0, 0.999) * 4).astype(int) + (d2 < 60.0 ** 2) - (pt.yy < 120)
@@ -513,6 +569,49 @@ def _zoom(sc, pt, sun_m):
     _step_events(sc, lambda t: (t * 1.6) if float(P("zoom_log", t)) >= 0.98 else 0, gap=0.5, label="absorption flash")
 
 
+def _worley(x, y, seed, t):
+    """(F1, F2) distances to jittered, slowly boiling feature points on a unit grid (cellular granulation)."""
+    ix, iy = np.floor(x), np.floor(y)
+    f1 = np.full(x.shape, 9.0, np.float32)
+    f2 = np.full(x.shape, 9.0, np.float32)
+    for oy in (-1, 0, 1):
+        for ox in (-1, 0, 1):
+            cx, cy = ix + ox, iy + oy
+            h1, h2, h3 = _hash(cx, cy, seed), _hash(cx, cy, seed + 7), _hash(cx, cy, seed + 13)
+            px = cx + 0.5 + 0.7 * (h1 - 0.5) + 0.12 * np.sin(t * 1.7 + 6.283 * h3)
+            py = cy + 0.5 + 0.7 * (h2 - 0.5) + 0.12 * np.cos(t * 1.3 + 6.283 * h3)
+            d = np.sqrt((x - px) ** 2 + (y - py) ** 2)
+            f2 = np.where(d < f1, f1, np.minimum(f2, d))
+            f1 = np.minimum(f1, d)
+    return f1, f2
+
+
+def _granule_field(pt, col, r, dx, dy, s, t, zl, ramp, bay):
+    """The zoom's plasma as amber granulation: bright cells, dark lanes, one cell size per decade of scale (two decades
+    cross-faded), in exact palette colours from umber to orange, so no frame leaves the film's luma range."""
+    target = 26 - 14 * _clamp((zl - 0.35) / 0.5)
+    drift = t * (0.05 + 0.3 * _clamp((zl - 0.6) / 0.4))
+    rise = t * 0.25 * _clamp((zl - 0.9) / 0.1)
+    b, lane, ws = np.zeros_like(r), np.zeros_like(r), 0.0
+    for k in range(-6, 10):
+        cell = 10.0 ** k
+        w = max(0.0, 1 - abs(math.log10(cell / s) - math.log10(target)) / 0.85)
+        if w <= 0:
+            continue
+        f1, f2 = _worley(dx * s / cell + drift, dy * s / cell - rise, k + 40, t)
+        b += w * np.clip(1.15 - 1.3 * f1, 0, 1)
+        lane += w * (f2 - f1)
+        ws += w
+    b, lane = b / max(ws, 1e-6), lane / max(ws, 1e-6)
+    lv = 2 + np.floor(np.clip(b, 0, 0.999) * 4).astype(int)
+    lv = np.where(lane < 0.09, 1, lv)
+    lv = np.where(pt.yy < 112, np.minimum(lv - 2, 2), lv - (pt.yy < 124))   # darker under the caption rows (no rust stripe)
+    gran = ramp[np.clip(lv, 0, 5)]
+    gw = _clamp((zl - 0.03) / 0.1)                         # the granulation takes over as the core fills the frame
+    sel = (bay < gw) & (r < 0.94)
+    return np.where(sel[..., None], gran, col)
+
+
 def _screen_bar(sc, mpp):
     """Screen-fixed scale bar that steps through 1, 2, 5 x 10^k as the drawn scale changes (camera zoom included)."""
     fnt = font("label8")
@@ -533,16 +632,20 @@ def _screen_bar(sc, mpp):
             return
         m, px = bar
         w = int(round(px))
+        lab = refkit.fmt_m(m)
+        tm = mask(lab)
+        h, ww = tm.shape
+        ty = by - 4 - h
+        if ty >= 6 and bx + ww + 5 < s.W:
+            frame[ty - 5:ty + h + 2, max(0, bx - 5):bx + ww + 5] = dark   # plate: the ring G39 reads is dark
         frame[by - 2:by + 4, bx - 2:bx + w + 2] = dark
         frame[by:by + 2, bx:bx + w] = ink
         frame[by - 2:by + 4, bx:bx + 1] = ink
         frame[by - 2:by + 4, bx + w - 1:bx + w] = ink
-        tm = mask(refkit.fmt_m(m))
-        h, ww = tm.shape
-        ty = by - 4 - h
-        if ty >= 1 and bx + ww < s.W:
-            frame[ty - 1:ty + h + 1, bx - 1:bx + ww + 1] = dark
+        s.log_bar(m)
+        if ty >= 6 and bx + ww + 5 < s.W:
             frame[ty:ty + h, bx:bx + ww][tm] = ink
+            s.log_text("fx:scale_bar", (bx, ty, bx + ww, ty + h), lab)
     sc.fx("scale_bar", fn)
     sc.info["scale_bar"] = True
     sc.kind("scale bar")
@@ -625,7 +728,7 @@ def _race(sc, pt, sun_m):
             arr[:, ix:ix + w][m] = a[m]
             cv.set(arr)
             cv.rect(x - w // 2 - 3, surf - 2, w + 6, 3, "cream0")
-            cv.text(title, x, 120, color="cream1", outline="navy", align="center")
+            cv.text(title, x, 116, color="cream1", outline="navy", align="center", scale=2)
             _bar(cv, x, 462, sun_m / H, 30, 110)
     sc.layer("columns", columns, depth=1.0, static=False)   # every frame: the convection in both columns keeps moving
     sc.kind("split panel", "solar column", "core", "radiative zone", "convection cell", "surface line", "panel scale bar")
@@ -639,17 +742,17 @@ def _race(sc, pt, sun_m):
         cv.line([(x, core), (x, y)], "gold")
         spd = H / max(0.5, float(P("straight_s")))   # px per film second, the leader's pace
         top = y if (t_arr is None or t < t_arr) else surf
-        for j in range(22):                              # the beam behind the leader: light keeps leaving the core
-            yy = core - ((t * spd + j * 13.5) % H)
+        for j in range(11):                              # the beam behind the leader: light keeps leaving the core
+            yy = core - ((t * spd + j * 27) % H)
             if yy >= top:
-                cv.rect(x - 1, int(yy) - 2, 3, 5, "cream0")
-                cv.rect(x - 3, int(yy), 7, 1, "gold")
+                cv.rect(x - 4, int(yy) - 3, 9, 7, "gold")
+                cv.rect(x - 1, int(yy) - 3, 3, 7, "cream1")
         _photon(cv, x, int(round(y)))
-        if t_arr is not None and t >= t_arr:
-            u = _clamp((t - t_arr) / 0.8)
+        if t_arr is not None and t >= t_arr:             # light leaves the surface: a burst, then one per packet
+            u = ((t - t_arr) / 0.8) % 1.0
             for j in range(5):
                 a = math.radians(200 + j * 35)
-                cv.line([(x, surf - 3), (x + math.cos(a) * (6 + 22 * u), surf - 3 + math.sin(a) * (6 + 22 * u))], "cream1")
+                cv.line([(x, surf - 3), (x + math.cos(a) * (6 + 22 * u), surf - 3 + math.sin(a) * (6 + 22 * u))], "cream1", width=3)
         f = _front(sc, t) * H                            # right: the zigzag front, barely off the core
         fy = core - f
         xr = RACE["xr"]
@@ -706,66 +809,97 @@ def _race(sc, pt, sun_m):
 
 
 def _range(sc, pt, sun_m):
+    """Full-width chart in the upper two thirds; below it the solar limb, where hot granules flare and light fronts
+    leave the surface at the speed of light (real time at this scale): the cause of the light the chart is about."""
     P = sc.P
     LR = 560
-    lc = (135, 400 + LR)
-    sc.lights(key="the solar limb below the chart", rim="amber band edge", practicals=["limb glow"])
-    sc.light((135, 380), 160, "orange", 0.5, flicker=0.05)
+    lc = (135, RANGE_LIMB + LR)
+    sc.lights(key="the solar limb below the chart", rim="amber band edge", practicals=["limb glow", "granule flares"])
+    sc.light((135, RANGE_LIMB + 30), 170, "orange", 0.5, flicker=0.05)
 
     def limb(cv, t):
         pt.sun(cv, lc, LR, t, cut=False)
     sc.layer("limb", limb, depth=0.9, static=False, twos=True)
+    km_px = float(P("sun_km")) / LR
+    c_px = 299792.458 / km_px                            # light speed in px per film second at this scale
+    rng = np.random.default_rng(sc.seed % 9973 + 21)
+    flares = [(0.2 + 0.45 * i + 0.15 * float(rng.random()), float(rng.uniform(-0.2, 0.2))) for i in range(int(sc.dur / 0.45) + 2)]
+
+    def light(cv, t):
+        for t0, a in flares:                             # a granule flares, then its light front leaves the limb
+            u = t - t0
+            if -0.25 <= u < 0:
+                x = lc[0] + LR * math.sin(a)
+                y = lc[1] - LR * math.cos(a)
+                cv.rect(x - 5, y + 1, 11, 4, "cream1" if u > -0.12 else "gold")
+            elif 0 <= u:
+                rr = LR + 2 + u * c_px
+                if rr > LR + 2 + (RANGE_LIMB - RANGE_PANEL[3] - 6):
+                    continue
+                a0 = math.degrees(a) - 90
+                for w_ in range(3):
+                    cv.arc(lc[0], lc[1], rr + w_, rr + w_, a0 - 5, a0 + 5, "cream1" if w_ == 0 else "gold")
+    sc.layer("light_fronts", light, depth=0.9, static=False)
     x0, x1, y = RANGE_X0, RANGE_X1, RANGE_Y
     ax = float(P("axis_yr"))
 
     def X(v):
         return x0 + (x1 - x0) * _clamp(v / ax)
     xn, xm = X(float(P("nasa_yr"))), X(float(P("model_yr")))
+    px0, py0, px1, py1 = RANGE_PANEL
 
     def chart(cv, t):
-        cv.rect(x0 - 8, y - 46, x1 - x0 + 16, 84, "slate3")
-        cv.frame(x0 - 8, y - 46, x1 - x0 + 16, 84, "slate3")
-        cv.text("YEARS", x0, y - 40, color="cream0", outline=None)
+        cv.rect(px0, py0, px1 - px0, py1 - py0, "slate3")
+        for yy in range(py0 + 3, py1 - 2, 5):
+            cv.rect(px0 + 2, yy, px1 - px0 - 4, 1, "slate2")
+        cv.frame(px0, py0, px1 - px0, py1 - py0, "cream0")
+        cv.rect(px0 + 3, py0 + 2, font("label8").width("YEARS") * 2 + 10, 20, "navy")
+        cv.text("YEARS", px0 + 8, py0 + 7, color="cream1", outline="navy", scale=2)
         cv.rect(x0, y, x1 - x0, 1, "cream0")
         for k in range(5):
             xx = x0 + (x1 - x0) * k / 4
-            cv.rect(xx, y - 2, 1, 5, "cream0")
+            cv.rect(xx, y - 3, 1, 7, "cream0")
         yv = float(P("years", t))
         if yv > 0:
             xp = X(yv)
-            cv.rect(x0, y - 4, xp - x0, 3, "slate3")
-            cv.poly([(xp - 3, y - 10), (xp + 3, y - 10), (xp, y - 5)], "cream1")
+            cv.rect(x0, y - 5, xp - x0, 3, "slate2")
+            cv.poly([(xp - 4, y - 16), (xp + 4, y - 16), (xp, y - 9)], "cream1")
         k = _clamp(float(P("reveal", t)))
-        if k > 0:
+        if k > 0:                                         # the band grows from the NASA mark to the model mark
             xe = xn + (xm - xn) * k
-            for yy in range(y - 9, y + 10):
+            for yy in range(y - 11, y + 12):
                 for xx in range(int(xn), int(xe) + 1):
-                    if (xx + yy) % 2 == 0 or abs(yy - y) < 4:
+                    if (xx + yy) % 2 == 0 or abs(yy - y) < 5:
                         cv.px(xx, yy, "gold")
-            cv.frame(xn, y - 10, xe - xn + 1, 21, "gold")
+            cv.frame(xn, y - 12, xe - xn + 1, 25, "gold")
             if k > 0.95:
-                cv.text("MODEL DEPENDENT", (xn + xm) / 2, y - 26, color="gold", outline="navy", align="center")
+                mw = font("label8").width("MODEL DEPENDENT") * 2
+                cv.rect((xn + xm) / 2 - mw // 2 - 5, y + 47, mw + 10, 20, "navy")
+                cv.text("MODEL DEPENDENT", (xn + xm) / 2, y + 52, color="gold", outline="navy", align="center", scale=2)
         gx = x0 + ((t * 70) % (x1 - x0))                 # the pointer's scan along the axis
-        cv.rect(gx, y - 1, 3, 3, "cream1")
-        for xx, word, on in ((xn, "NASA", k > 0), (xm, "MODEL", True)):   # marks arrive one by one: model, NASA, band
-            if not on:
-                continue
-            cv.rect(xx, y - 12, 1, 25, "cream1")
-            cv.text(word, min(max(xx, 30), 238), y + 16, color="cream1", outline="navy", align="center")
+        cv.rect(gx - 1, y - 1, 4, 3, "cream1")
+        cv.rect(xm, y - 14, 2, 29, "cream1")              # marks: the model from the start, NASA with its number
+        cv.text("MITALAS AND SILLS", px1 - 6, y + 32, color="cream1", outline="navy", align="right", scale=2)
+        cv.rect(xm, y + 14, 2, 16, "cream1")
+        if k > 0:
+            cv.rect(xn, y - 14, 2, 29, "cream1")
+            cv.text("NASA", xn, y + 17, color="cream1", outline="navy", align="center", scale=2)
     sc.layer("range_bar", chart, depth=1.0, static=False)
-    sc.kind("photosphere", "granule", "range axis", "estimate mark", "range band", "clock pointer", "chart panel")
-    sc.secondary("pointer sweep")
+    sc.kind("photosphere", "granule", "granule flare", "light front", "range axis", "estimate mark", "range band",
+            "clock pointer", "chart panel")
+    sc.secondary("pointer sweep", "granule flares")
     sc.size("sun radius", sun_m, LR, "main", drawn=LR)
-    sc.anchor("nasa", (xn, y + 12))
-    sc.anchor("model", (xm, y + 12))
-    sc.anchor("band", ((xn + xm) / 2, y - 10))
+    sc.anchor("nasa", (xn, y - 14))
+    sc.anchor("model", (xm, y - 14))
+    sc.anchor("band", ((xn + xm) / 2, y - 12))
     sc.anchor("core", (135, y))
     sc.value("years", lambda t: float(P("years", t)))
-    sc.subject((x0 - 8, y - 46, x1 + 8, y + 38))
+    sc.subject((x0, y - 16, x1, y + 15))
     sc.anchor("subject", (135, y))
-    if "years" in sc.tracks:
-        _step_events(sc, lambda t: float(P("years", t)) / 10000.0, gap=0.5, label="pointer")
-    sc.info["sim"] = "linear axis of published diffusion-time estimates"
+    for t0, _ in flares:
+        if 0 < t0 < sc.dur:
+            sc.event(t0, "granule flare, light front leaves")
+    sc.info["sim"] = "linear axis of published diffusion-time estimates; light fronts leave the limb at c (real time)"
 
 
 def _travel(sc, pt, sun_m):
@@ -782,15 +916,20 @@ def _travel(sc, pt, sun_m):
     sc.light(TRAV_CALL_C, 70, "blue1", 0.3)
     ux, uy = (TRAV_EARTH[0] - TRAV_SUN[0]) / dist, (TRAV_EARTH[1] - TRAV_SUN[1]) / dist
 
+    arr_t0 = next((f / sc.fps for f in range(sc.frames + 1) if float(P("light", f / sc.fps)) >= 0.999), None)
+    spd = dist / arr_t0 if arr_t0 else 0.0
+
     def scene(cv, t):
         k = _clamp(float(P("light", t)))
         for j in range(0, int(dist), 6):                 # the path the light takes
             cv.px(TRAV_SUN[0] + ux * j, TRAV_SUN[1] + uy * j, "slate3")
-        rr = k * dist
-        if rr > 2:
-            a0 = math.degrees(math.atan2(uy, ux))
-            cv.arc(TRAV_SUN[0], TRAV_SUN[1], rr, rr, a0 - 40, a0 + 40, "cream1", width=2)
-            cv.arc(TRAV_SUN[0], TRAV_SUN[1], max(1, rr - 5), max(1, rr - 5), a0 - 36, a0 + 36, "gold")
+        a0 = math.degrees(math.atan2(uy, ux))
+        base = k * dist + (max(0.0, t - arr_t0) * spd if arr_t0 is not None else 0.0)
+        for j in range(12):                              # the first front, then the light that keeps coming
+            rr = base - 64 * j
+            if 2 < rr <= dist:
+                cv.arc(TRAV_SUN[0], TRAV_SUN[1], rr, rr, a0 - 40, a0 + 40, "cream1" if j == 0 else "cream0", width=3)
+                cv.arc(TRAV_SUN[0], TRAV_SUN[1], max(1, rr - 3), max(1, rr - 3), a0 - 36, a0 + 36, "gold", width=2)
         cv.ellipse(TRAV_SUN[0], TRAV_SUN[1], rs, rs, "cream1")
         cv.ellipse(TRAV_EARTH[0], TRAV_EARTH[1], 4, 4, None, outline="slate3")
         bx0, by0 = TRAV_CALL_C[0] - TRAV_CALL_R, TRAV_CALL_C[1] - TRAV_CALL_R
@@ -816,8 +955,8 @@ def _travel(sc, pt, sun_m):
         if k >= 0.999:                                   # arrival: corner ticks on the box, never a ring on the Earth
             for cx_, cy_ in ((bx0, by0), (bx0 + bw - 4, by0), (bx0, by0 + bw - 1), (bx0 + bw - 4, by0 + bw - 1)):
                 cv.rect(cx_, cy_, 4, 1, "gold")
-        _bar(cv, TRAV_CALL_C[0], TRAV_CALL_C[1] + TRAV_CALL_R - 7, earth_m / e_px, 12, 30)
-    sc.layer("travel", scene, depth=1.0, static=False)
+        _bar(cv, TRAV_CALL_C[0], TRAV_CALL_C[1] + TRAV_CALL_R - 7, earth_m / e_px, 12, 30, label="below")
+    sc.layer("travel", scene, depth=1.0, static=False, twos=True)   # on twos: fast fronts never flip A-B-A
     sc.kind("true-scale sun", "light path", "light front", "earth", "earth callout box", "callout scale bar", "callout leader")
     sc.secondary("earth spin")
     sc.size("sun radius", sun_m, rs, "main", drawn=rs)

@@ -67,9 +67,11 @@ class Clip:
         rows = (max(0, cfg["top_y"] - cfg["band_pad_y"]), cfg["top_y"] + cfg["line_pitch"] * cfg.get("max_lines", 2) + cfg["band_pad_y"])
         labels = []
         for sid, f0, f1 in spans:
-            for fr, items in (c.scenes[sid][1].get("text_log") or {}).items():
-                for nid, box, text in items:
-                    labels.append((f0 + int(fr), tuple(box), text, sid))
+            meta = c.scenes[sid][1]
+            for key in ("text_log", "layer_text_log"):      # annotations, then every text the archetype draws
+                for fr, items in (meta.get(key) or {}).items():
+                    for nid, box, text in items:
+                        labels.append((f0 + int(fr), tuple(box), text, sid))
         clip = cls(c.final, c.pal, c.fps, clean=c.clean, spans=spans, hard_cuts=hard, captions=caption_track(c.tl, c.film),
                    metas={sid: m for sid, (_, m) in c.scenes.items()}, film=c.film, cap_rows=rows, labels=labels, mp4=mp4,
                    duration=c.tl["duration"])
@@ -728,6 +730,154 @@ def w6_match_framing(clip):
               "want the subject 5 to 60% of frame height" + (f"; framing: {bad}" if bad else ""), "warn")
 
 
+# ------------------------------------------------------------------ G43 opening motion, G44 coherent-motion floor
+# Calibration (docs/refstudy_phase1.md, hook.first_event_s over the reference shorts): median 2.25 s, IQR 0.1 to
+# 4.52 s. The opening rule asks for a first event by OPEN_FIRST_S (between the lower quartile and the median, so the
+# hook sits in the faster part of the reference spread) and an event in every OPEN_WIN_S window of the first
+# OPEN_SPAN_S: 1.5 s is two thirds of the reference median, so no window may wait as long as a median reference hook.
+# The event detector is the reference one made local: luma change over 0.1 s (the reference lag) above COH_T in a
+# blurred 4x4 cell, kept only in regions of 2x2 cells or more (lines, specks, dither and whole-frame glow pulses fall
+# below COH_T or are opened away). An event frame has at least OPEN_EVENT_SHARE of the cells below the captions in
+# such regions (about 19 cells, a 17x17 px moving object); the floor is one 2x2-cell region on average (COH_FLOOR).
+# Both were checked on sunlight-age phase 4: the hook 0 to 2.75 s reads 0.0 and the range hold 39 to 41 s reads
+# under 0.0003, while the scenes a viewer calls moving read 0.002 to 0.9.
+COH_T = 0.08
+COH_LAG_S = 0.1
+OPEN_FIRST_S = 0.5
+OPEN_WIN_S = 1.5
+OPEN_SPAN_S = 3.0
+OPEN_EVENT_SHARE = 0.003
+COH_FLOOR = 0.0006
+COH_FLOOR_WIN_S = 2.0
+
+
+def coherent_series(lum, fps, skip_rows=0):
+    """Per frame: share of 4x4 cells (rows above skip_rows left out) in a region of 2x2 cells or more whose blurred
+    luma changed by more than COH_T over the last 0.1 s. Frame 0 to lag-1 read 0. -> array (len(lum),)."""
+    lag = max(1, int(round(COH_LAG_S * fps)))
+    lum = np.asarray(lum, np.float32)
+    if lum.max() > 1.5:
+        lum = lum / 255.0
+    b = _blur3(_blocks(lum[:, skip_rows:]))
+    out = np.zeros(len(b))
+    if len(b) > lag:
+        out[lag:] = _open2(np.abs(b[lag:] - b[:-lag]) > COH_T).mean((1, 2))
+    return out
+
+
+def _blank_cuts(ser, fps, cuts, skip=()):
+    s = np.asarray(ser, np.float64).copy()
+    lag = max(1, int(round(COH_LAG_S * fps)))
+    for c in cuts:                                      # a cut is a change of picture, not motion inside it
+        s[max(0, c):c + lag + 1] = np.nan
+    for f in skip:
+        if 0 <= f < len(s):
+            s[f] = np.nan
+    return s
+
+
+def opening_problems(ser, fps, cuts=(), skip=()):
+    """-> (first event s or None, [(window start s, max share)] of OPEN_WIN_S windows in the first OPEN_SPAN_S with
+    no event frame). Windows start every OPEN_WIN_S / 2."""
+    s = _blank_cuts(ser, fps, cuts, skip)
+    ev = np.where(np.nan_to_num(s, nan=0.0) >= OPEN_EVENT_SHARE)[0]
+    first = float(ev[0] / fps) if len(ev) else None
+    win, step = int(round(OPEN_WIN_S * fps)), int(round(OPEN_WIN_S * fps / 2))
+    bad = []
+    for a in range(0, int(round(OPEN_SPAN_S * fps)) - win + 1, step):
+        seg = np.nan_to_num(s[a:a + win], nan=0.0)
+        if not len(seg) or seg.max() < OPEN_EVENT_SHARE:
+            bad.append((round(a / fps, 2), round(float(seg.max()) if len(seg) else 0.0, 5)))
+    return first, bad
+
+
+def floor_windows(ser, fps, cuts=(), skip=()):
+    """[(start s, mean share)] of every COH_FLOOR_WIN_S window (0.25 s step) whose mean coherent share sits under
+    COH_FLOOR. Cut frames are left out of the mean (a cut alone does not make a held shot move)."""
+    s = _blank_cuts(ser, fps, cuts, skip)
+    win, step = int(round(COH_FLOOR_WIN_S * fps)), max(1, int(round(0.25 * fps)))
+    low = []
+    for a in range(0, len(s) - win + 1, step):
+        seg = s[a:a + win]
+        if np.isfinite(seg).sum() < win // 2:
+            continue
+        v = float(np.nanmean(seg))
+        if v < COH_FLOOR:
+            low.append((round(a / fps, 2), round(v, 5)))
+    return low
+
+
+def _coh(clip):
+    if getattr(clip, "_coh", None) is None:
+        frames = clip.clean if clip.clean is not None else clip.final
+        skip = clip.cap_rows[1] if clip.clean is None else 100
+        clip._coh = coherent_series(clip.L(frames), clip.fps, skip)
+    return clip._coh
+
+
+def g43_opening(clip):
+    """A visible, coherent event by 0.5 s and in every 1.5 s window of the first 3 s (calibrated above)."""
+    first, bad = opening_problems(_coh(clip), clip.fps, clip.cuts, clip.skip)
+    ok = first is not None and first <= OPEN_FIRST_S + 1e-6 and not bad
+    return _r(ok, f"first coherent event at {first if first is None else round(first, 2)} s (limit {OPEN_FIRST_S} s; reference median 2.25 s, "
+              f"IQR 0.1 to 4.52 s); {OPEN_WIN_S} s windows of the first {OPEN_SPAN_S:g} s without an event (event: "
+              f"{OPEN_EVENT_SHARE * 100:g}% of cells in coherent motion): {bad if bad else 'none'}", "hard",
+              first_event_s=first, empty_windows=bad)
+
+
+def g44_floor(clip):
+    """No 2 s window anywhere below the coherent-motion floor."""
+    low = floor_windows(_coh(clip), clip.fps, clip.cuts, clip.skip)
+    s = _blank_cuts(_coh(clip), clip.fps, clip.cuts, clip.skip)
+    win = int(round(COH_FLOOR_WIN_S * clip.fps))
+    means = [float(np.nanmean(s[a:a + win])) for a in range(0, len(s) - win + 1, 6) if np.isfinite(s[a:a + win]).sum() >= win // 2]
+    return _r(not low, f"lowest {COH_FLOOR_WIN_S:g} s window mean coherent share {min(means) if means else float('nan'):.5f} "
+              f"(floor {COH_FLOOR})" + (f"; low windows (start s, share): {low[:8]}" if low else ""), "hard", low=low[:30])
+
+
+# ------------------------------------------------------------------ G45 caption length against the scale bar
+LEN_UNITS = {"KM": 1e3, "KILOMETRES": 1e3, "M": 1.0, "METRES": 1.0, "CM": 1e-2, "CENTIMETRES": 1e-2, "MM": 1e-3,
+             "MILLIMETRES": 1e-3}
+_LEN_RE = None
+
+
+def length_in(text):
+    """Metres named by a caption or label ('SUN: *695,700 KM* ...' -> 6.957e8), or None."""
+    import re
+    global _LEN_RE
+    if _LEN_RE is None:
+        _LEN_RE = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(" + "|".join(sorted(LEN_UNITS, key=len, reverse=True)) + r")\b")
+    m = _LEN_RE.search(text.replace("*", "").upper())
+    return float(m.group(1).replace(",", "")) * LEN_UNITS[m.group(2)] if m else None
+
+
+def caption_scale_problems(captions, bars, fps, max_ratio=10.0):
+    """captions: [(t0, t1, text)]; bars: {frame: metres of the scale bar on screen}. A caption that names a length may
+    not be on screen while a scale bar more than max_ratio larger or smaller is. -> [(t, caption, bar metres)]."""
+    out = []
+    for t0, t1, text in captions:
+        L = length_in(text)
+        if L is None:
+            continue
+        for f in range(int(math.ceil(t0 * fps)), int(math.floor(t1 * fps))):
+            m = bars.get(f)
+            if m and max(L / m, m / L) > max_ratio:
+                out.append((round(f / fps, 2), text.replace("*", "")[:34], m))
+                break
+    return out
+
+
+def g45_caption_scale(clip):
+    bars = {}
+    for sid, f0, _ in clip.spans:
+        for fr, m in ((clip.metas or {}).get(sid, {}).get("scale_bar_log") or {}).items():
+            bars[f0 + int(fr)] = float(m)
+    caps = [(c["t"], c["end"], c["text"]) for c in (clip.captions or []) if "t" in c and "end" in c]
+    bad = caption_scale_problems(caps, bars, clip.fps)
+    return _r(not bad, f"captions naming a length checked against {len(bars)} frames with a scale bar (limit 10x apart)"
+              + (f"; mismatched (s, caption, bar m): {bad[:6]}" if bad else ""), "hard", mismatched=bad[:20])
+
+
 # ------------------------------------------------------------------ run
 def run(clip, scale_gate=None):
     """All phase 3 gates. G41 (scale consistency against scale.json) is the existing scale_measure gate; when a
@@ -743,6 +893,9 @@ def run(clip, scale_gate=None):
         "W3_glow_style": w3_glow(clip),
         "W4_caption_cadence": w4_cadence(clip),
         "W6_match_framing": w6_match_framing(clip),
+        "G43_opening_motion": g43_opening(clip),
+        "G44_coherent_floor": g44_floor(clip),
+        "G45_caption_scale": g45_caption_scale(clip),
     }
     if clip.metas:
         from .scalegate import g42
