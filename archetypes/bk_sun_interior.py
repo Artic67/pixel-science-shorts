@@ -589,13 +589,13 @@ def _worley(x, y, seed, t):
 def _granule_field(pt, col, r, dx, dy, s, t, zl, ramp, bay):
     """The zoom's plasma as amber granulation: bright cells, dark lanes, one cell size per decade of scale (two decades
     cross-faded), in exact palette colours from umber to orange, so no frame leaves the film's luma range."""
-    target = 26 - 14 * _clamp((zl - 0.35) / 0.5)
+    target = 12.0                                         # the core-scale texture at every scale: no big cells at a labelled km scale
     drift = t * (0.05 + 0.3 * _clamp((zl - 0.6) / 0.4))
     rise = t * 0.25 * _clamp((zl - 0.9) / 0.1)
     b, lane, ws = np.zeros_like(r), np.zeros_like(r), 0.0
-    for k in range(-6, 10):
-        cell = 10.0 ** k
-        w = max(0.0, 1 - abs(math.log10(cell / s) - math.log10(target)) / 0.85)
+    for k in range(-14, 20):                              # half-decade cell sizes, a narrow blend: cells stay near 12 px
+        cell = 10.0 ** (k / 2.0)
+        w = max(0.0, 1 - abs(math.log10(cell / s) - math.log10(target)) / 0.3)
         if w <= 0:
             continue
         f1, f2 = _worley(dx * s / cell + drift, dy * s / cell - rise, k + 40, t)
@@ -665,6 +665,27 @@ def _front(sc, t):
     return math.sqrt(_clamp(float(sc.P("years", t)) / max(1.0, float(sc.P("years_model")))))
 
 
+def _clear_spot(pts, n_steps, c, r, w=58, h=29):
+    """Centre (x, bar y) for a lens scale bar with its label below: inside the lens, above y = centre + 40, on the
+    spot the first n_steps of the walk cross least (ties: nearest the lens centre)."""
+    n = max(1, min(len(pts) - 1, int(math.ceil(n_steps)) + 1))
+    P = [(c[0] + x, c[1] + y) for x, y in pts[:n + 1]]
+    best = None
+    for bx in range(int(c[0] - r + w // 2), int(c[0] + r - w // 2) + 1, 5):
+        for by in range(int(c[1] - r + 24), int(c[1] + 40) + 1, 4):
+            x0, y0, x1, y1 = bx - w // 2, by - 2, bx + w // 2, by + h - 2
+            if any(math.hypot(x - c[0], y - c[1]) > r - 3 for x, y in ((x0, y0), (x1, y0), (x0, y1), (x1, y1))):
+                continue
+            hit = 0
+            for (ax, ay), (qx, qy) in zip(P, P[1:]):
+                if any(x0 - 3 <= ax + (qx - ax) * k / 10 <= x1 + 3 and y0 - 3 <= ay + (qy - ay) * k / 10 <= y1 + 3 for k in range(11)):
+                    hit += 1
+            key = (hit, math.hypot(bx - c[0], by - c[1]))
+            if best is None or key < best[0]:
+                best = (key, (bx, by))
+    return best[1] if best else (c[0], c[1] - r + 24)
+
+
 def _walkmode(sc, pt, sun_m):
     P = sc.P
     step_px = int(P("step_px"))
@@ -686,9 +707,13 @@ def _walkmode(sc, pt, sun_m):
     _ions(sc, "plasma_ions", LENS_C, LENS_R, 52)
     pts = _walk(sc.seed % 9973 + 1, 400, step_px, LENS_R - 10, WALK_START)
 
+    bar_xy = _clear_spot(pts, max(float(P("walk_steps", f / sc.fps)) for f in range(sc.frames + 1)), LENS_C, LENS_R)
+
     def path(cv, t):
         _path(cv, pts, float(P("walk_steps", t)), LENS_C)
-        _bar(cv, LENS_C[0], LENS_C[1] + LENS_R - 10, float(P("step_cm")) / 100 / step_px)
+        # bar where this walk never goes, in the lens's upper part: a match cut can open the scene shifted down
+        # (sunlight-age s6), and a bar at the lens bottom left the frame during the settle
+        _bar(cv, bar_xy[0], bar_xy[1], float(P("step_cm")) / 100 / step_px, label="below")
     sc.layer("walk", path, depth=1.0, static=False)
     bar = _bar(sc.canvas(), 0, 0, float(P("step_cm")) / 100 / step_px)
     _callout_sizes(sc, step_px, bar)

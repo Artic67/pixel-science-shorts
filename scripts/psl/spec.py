@@ -219,10 +219,26 @@ def resolve(film, voice=None, fps=24, wpm=165.0):
         tl["scenes"].append({"id": s["id"], "t": round(t_film, 4), "dur": dur, "frames": int(round(dur * fps)),
                              "transition": s.get("transition", "cut"), "archetype": s["archetype"]})
         t_film += dur
+    fill_caption_gaps(out, tl, t_film)
     tl["duration"] = round(t_film, 4)
     tl["frames"] = int(round(t_film * fps))
     out["duration"] = tl["duration"]
     return out, tl
+
+
+def fill_caption_gaps(film, tl, duration):
+    """Captions run on until the next one starts, and the last one to the end, so the caption band is never empty.
+    On when the film shows captions from frame 0 (caption.from_zero) unless caption.fill_gaps is false. Start times,
+    and so every number cue, are unchanged."""
+    cf = film.get("caption") or {}
+    if not cf.get("fill_gaps", cf.get("from_zero", False)):
+        return
+    caps = tl["captions"]
+    for a, b in zip(caps, caps[1:]):
+        if b["t"] > a["end"]:
+            a["end"] = b["t"]
+    if caps and caps[-1]["end"] < duration:
+        caps[-1]["end"] = round(duration, 3)
 
 
 def _is_expr(text, marks):

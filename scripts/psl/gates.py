@@ -355,6 +355,34 @@ def g_tabular(c):
                if not (bad or widths) else f"fonts without tabular digits: {bad}; counters that change width: {widths[:5]}")
 
 
+CAPTION_GAP_MAX_S = 0.25
+
+
+def caption_gaps(captions, duration, limit=CAPTION_GAP_MAX_S):
+    """[(from s, to s, length s)] where no caption is on screen for longer than limit, start and end of the film
+    included. captions: [{"t", "end"}] as shown (caption_track)."""
+    spans = sorted((float(c["t"]), float(c["end"])) for c in captions)
+    out, cur = [], 0.0
+    for a, b in spans:
+        if a - cur > limit + 1e-6:
+            out.append((round(cur, 2), round(a, 2), round(a - cur, 2)))
+        cur = max(cur, b)
+    if duration - cur > limit + 1e-6:
+        out.append((round(cur, 2), round(duration, 2), round(duration - cur, 2)))
+    return out
+
+
+def g_caption_gap(c):
+    """A film that shows captions from frame 0 keeps text in its caption band: no stretch over 0.25 s without a
+    caption (the band area, calm strip and all, reads as an empty band)."""
+    from .refkit import caption_track
+    if not (c.film.get("caption") or {}).get("from_zero", False):
+        return _ok(True, "n/a: captions are not promised from frame 0 (caption.from_zero false)")
+    gaps = caption_gaps(caption_track(c.tl, c.film), c.tl["duration"])
+    return _ok(not gaps, f"caption band empty for more than {CAPTION_GAP_MAX_S} s: " + (f"{gaps[:6]}" if gaps else "never"),
+               gaps=gaps[:20])
+
+
 def g_caption_coverage(c):
     """The film works on mute: captions cover the narration, and what a caption shows was said in its line."""
     v = c.tl["voice"]
@@ -826,7 +854,7 @@ def run_all(film, tl, paths, film_dir, mp4, audio_report=None, log=print):
         "palette": g_palette(c), "integer_scale": g_integer_scale(c, mp4), "static_layers": g_static(c),
         "dither_shimmer": g_shimmer(c), "motion_floor": g_motion_floor(c), "visual_events": g_events(c),
         "storyboard_pace": g_storyboard(c), "pops": g_pops(c), "loop_seam": g_loop(c),
-        "text_layout": g_text_layout(c), "tabular_numerals": g_tabular(c), "caption_coverage": g_caption_coverage(c),
+        "text_layout": g_text_layout(c), "tabular_numerals": g_tabular(c), "caption_coverage": g_caption_coverage(c), "caption_gap": g_caption_gap(c),
         "number_sync": g_number_sync(c), "caption_placeholders": g_caption_placeholders(c), "text_margin": g_text_margin(c),
         "band_alpha": g_band_alpha(c), "luma": g_luma(c), "text_contrast": g_text_contrast(c),
         "scene_load": g_scene_load(c), "subject_visibility": g_subject(c), "detail_density": g_detail(c),

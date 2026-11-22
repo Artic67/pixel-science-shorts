@@ -1,5 +1,12 @@
 # Changelog
 
+## sunlight-age phase 6
+
+- Captions run on to the next caption (and the last to the end) when captions show from frame 0; gate caption_gap
+  fails an empty band over 0.25 s.
+- bk_sun_interior: the walk lens bar sits where the walk never goes, in the upper part of the lens (a match cut
+  opening shifted down kept it in frame); the zoom granulation stays at core-scale cell size at every scale.
+
 ## kit hardening (after sunlight-age phase 5)
 
 - deliver --manual-review "note" [--reviewer NAME]: a person's review replaces the fresh reviewer pass (gates must
