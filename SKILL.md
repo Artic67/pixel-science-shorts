@@ -87,6 +87,9 @@ Stage notes:
   clustered at 3 to 5 and did not separate a weak cut from a strong one (`docs/refstudy_phase3.md`).
 - **Stage 8.** `deliver` writes `out/film.mp4`, `out/sources.md`, `out/description.txt`. Then give the user
   the paths, the gate count, the style average, the voice engine and your assumptions, in a few lines.
+  Only when the user rules out reviewer subagents: `deliver --manual-review "what they checked" --reviewer NAME`
+  replaces the fresh reviewer pass (gates must still pass), logs note, date and reviewer in `run_notes.md` and
+  prints a warning. Without the flag nothing changes.
 
 ## /revise "<plain-language notes>"
 

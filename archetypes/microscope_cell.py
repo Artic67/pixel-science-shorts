@@ -17,7 +17,7 @@ PARAMS = {
     "tint": ("blue", "field colour: blue, green, rose or amber"),
     "grow": (1.0, "size factor of the objects, 0.3 to 2 (animatable)"),
     "base_um": (20.0, "real size in micrometres at grow = 1, for the diameter value"),
-    "scale_label": ("10 µm", "text on the scale bar (written by the art director, must match a fact)"),
+    "scale_label": ("0.01 MM", "text on the scale bar (written by the art director, must match a fact)"),
     "flow": (0.02, "drift speed of the field, box widths per second"),
     "light": (0.5, "illumination strength (animatable)"),
     "bar_px": (0, "droplets: when > 0, the scale bar is this many px long and the droplets are drawn at that diameter "
@@ -225,8 +225,7 @@ def build(sc):
         cv.rect(bx, by, bl, 2, "ink")
         cv.rect(bx, by - 3, 1, 8, "ink")
         cv.rect(bx + bl - 1, by - 3, 1, 8, "ink")
-        cv.text(caps(P("scale_label")), bx + bl // 2, by - (16 if big_lbl else 10), color="ink", outline="cream1", align="center",
-                scale=2 if big_lbl else 1)
+        cv.text(caps(P("scale_label")), bx + bl // 2, by - 16, color="ink", outline="cream1", align="center", scale=2)
     sc.layer("rim_scale", rim, depth=1.0)
 
     def updraft(cv, t):

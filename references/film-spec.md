@@ -23,6 +23,11 @@ names its voice lines by id.
 | `audio` | `mood`, `seed`, optional `music_db`. |
 | `title`, `beats`, `description` | taken from `script.json` when absent here. |
 
+`audio.tempo_lock` (default true): the build never speeds the voice up to fit the length window; it stops
+when the film runs long. Set it to false to allow the old automatic speed-up (at most x1.15).
+Before rendering, the build checks captions that name a length against the scale bar the spec implies (zoom
+macros with `m_per_px`, archetypes with `prerender_mpp`); gate G45 checks the rest after rendering.
+
 ## Scene
 
 ```json
@@ -93,6 +98,8 @@ Drawn inside the scene in the 8 px label face, amber by default, with a leader l
 All take `t: [start, end]`. `cue: "v4@phrase"` declares when a shown number is spoken; the gate wants
 shown and spoken within 0.5 s. `"accent": false` draws in cream. Text stays where it appeared (no
 jitter); the leader line follows the anchor. Text is kept below y = 100.
+
+Labels default to size 2 (40 px caps at 1080x1920; G39 needs 32). `"leader": false` drops a label's leader line.
 
 ## What re-renders
 

@@ -396,13 +396,16 @@ def _damper_panel(sc, top):
         for k in range(11):
             xx = round(cx + s_px * k / 10)
             cv.rect(xx, ruler_y + 3, 1, 3 if k in (0, 5, 10) else 1, "cream1")
-        cv.text("0", cx, ruler_y + 8, color="cream1", outline="slate0", align="center")
-        cv.text("1 M", mark + 4, ruler_y - 1, color="cream1", outline="slate0")
+        w1 = font("label8").width("1 M") * 2
+        cv.rect(mark + 1, ruler_y - 8, w1 + 7, 18, "slate0")
+        cv.text("1 M", mark + 4, ruler_y - 4, color="cream1", outline="slate0", scale=2)   # "0" merged away: the ruler starts at rest
         if reached:                                                                          # record mark stays
             cv.rect(round(mark), y0 + 12, 1, ruler_y - y0 - 12, "rust")
             cv.poly([(mark, y0 + 12), (mark + 8, y0 + 15), (mark, y0 + 18)], "rust", outline="slate0")
-            w = font("label8").width("RECORD")
-            cv.text("RECORD", min(mark + 10, x0 + pw - w - 2), y0 + 12, color="rust", outline="slate0")
+            w = font("label8").width("RECORD") * 2
+            rx_ = min(mark + 10, x0 + pw - w - 5)
+            cv.rect(rx_ - 4, y0 + 6, w + 8, 18, "slate0")
+            cv.text("RECORD", rx_, y0 + 10, color="gold", outline="slate0", scale=2)
     sc.layer("damper_inset", panel, depth=1.0, static=False)
     sc.light((cx, y0 + 16), 40, "gold", 0.5)
     sc.size("damper sphere diameter (inset)", float(P("inset_ball_m")), 2 * r, "inset")

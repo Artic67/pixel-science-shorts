@@ -463,17 +463,22 @@ def zoom_macro(sc, z):
             return
         m, px = bar
         w = int(round(px))
+        lab = fmt_m(m)
+        tm = text_mask(lab)
+        ty, tx = by - 4 - tm.shape[0], bx
+        h, ww = tm.shape
+        if ty >= 5 and tx + ww + 5 < s.W:                   # plate wide enough that G39's ring reads it
+            frame[ty - 5:ty + h + 2, max(0, tx - 5):tx + ww + 5] = dark
         frame[by - 2:by + 4, bx - 2:bx + w + 2] = dark
         frame[by:by + 2, bx:bx + w] = ink
         frame[by - 2:by + 4, bx:bx + 1] = ink
         frame[by - 2:by + 4, bx + w - 1:bx + w] = ink
-        tm = text_mask(fmt_m(m))
-        ty, tx = by - 4 - tm.shape[0], bx
-        h, ww = tm.shape
-        if ty >= 0 and tx + ww < s.W:
-            reg = frame[ty - 1:ty + h + 1, tx - 1:tx + ww + 1]
-            reg[:] = dark
+        if hasattr(s, "log_bar"):
+            s.log_bar(m)
+        if ty >= 5 and tx + ww + 5 < s.W:
             frame[ty:ty + h, tx:tx + ww][tm] = ink
+            if hasattr(s, "log_text"):
+                s.log_text("fx:scale_bar", (tx, ty, tx + ww, ty + h), lab)
     sc.fx("scale_bar", fn)
     sc.info["scale_bar"] = True
 

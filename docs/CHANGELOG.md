@@ -1,5 +1,18 @@
 # Changelog
 
+## kit hardening (after sunlight-age phase 5)
+
+- deliver --manual-review "note" [--reviewer NAME]: a person's review replaces the fresh reviewer pass (gates must
+  pass); note, date and reviewer go to run_notes.md, with a one-line warning. Default unchanged.
+- G39 over the whole time on screen: safe area on every logged frame, size and contrast at start, middle and end,
+  either text polarity; hidden layer text (later layer, or an effect declared with covers=True) is not logged.
+- Built-in labels at 32 px or more (docs/label_sweep_before.md, docs/label_sweep_after.md): annotation default size 2,
+  bk_tmd_tower label_scale 2 with plaques, camera-aware tag clamp; data_world, harbor_skyline, human_scale and
+  microscope_cell labels at scale 2 (harbor "0" merged into the ruler, human_scale ruler numbers thinned to fit).
+- tempo_lock is the default (template and build): no automatic voice speed-up; "tempo_lock": false allows it.
+- Pre-render caption/scale-bar lint (checks.caption_scale_prerender) in check and build; archetypes may declare
+  prerender_mpp; G45 stays for bars known only after rendering.
+
 ## sunlight-age phase 5
 
 - G39 covers every text the kit draws: Canvas.text logs its ink box, the scene projects it through the camera into

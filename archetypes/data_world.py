@@ -2,6 +2,7 @@
 import math
 
 from psl import props
+from psl.font import font
 from psl.ease import EASES
 
 NAME = "data_world"
@@ -126,7 +127,12 @@ def build(sc):
             cv.rect(x - 22, GROUND - 10, 44, 10, "grey0")
             cv.rect(x - 22, GROUND - 10, 44, 2, "cream0")
             cv.rect(x - 24, GROUND - 2, 48, 4, "slate1")
-            cv.text(str(b["label"]).upper(), x, GROUND + 10, color="cream1", outline="ink", align="center")
+            lab = str(b["label"]).upper()               # 40 px labels; a label wider than its slot goes on two rows
+            room = (56 if nb > 2 else 84) - 6
+            rows = [lab] if font("label8").width(lab) * 2 <= room else lab.split(" ", 1)
+            if all(font("label8").width(r_) * 2 <= room for r_ in rows):
+                for j, r_ in enumerate(rows):
+                    cv.text(r_, x, GROUND + 8 + 13 * j, color="cream1", outline="ink", align="center", scale=2)
         for lx in (12, 258):
             cv.rect(lx, GROUND - 70, 2, 70, "slate0")
             cv.rect(lx - 4, GROUND - 74, 10, 5, "slate0")

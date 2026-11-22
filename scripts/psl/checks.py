@@ -204,3 +204,103 @@ def check_beats(film, tl):
     if s in v and not 0.35 * tl["duration"] <= v[s]["t"] <= 0.7 * tl["duration"]:
         errs.append(f"the surprise {s} is at {v[s]['t']:.1f} s; it belongs mid-film")
     return errs
+
+
+# ---------------------------------------------------------------- pre-render: caption length against the scale bar
+def _when(expr, dur):
+    """A zoom-macro time known before rendering: seconds, 'N%', 'end' or 'end-0.3'. -> float or None."""
+    if isinstance(expr, (int, float)):
+        return float(expr)
+    s = str(expr).strip()
+    if s.endswith("%"):
+        return dur * float(s[:-1]) / 100
+    if s.startswith("end"):
+        rest = s[3:].replace(" ", "")
+        return dur + (float(rest) if rest else 0.0)
+    return None
+
+
+def camera_zoom_fn(scene):
+    """Camera zoom over the scene from what the spec says: resolved camera moves, then the zoom macro on top
+    (eased in and out, as refkit.zoom_macro plays it). -> fn(t)."""
+    from .ease import EASES
+    dur = float(scene.get("dur", 0))
+    segs = []
+    for mv in (scene.get("camera") or {}).get("moves", []):
+        t0, t1 = mv.get("t0"), mv.get("t1")
+        if isinstance(t0, (int, float)) and isinstance(t1, (int, float)):
+            segs.append((float(t0), float(t1), float((mv.get("from") or {}).get("zoom", 1.0)),
+                         float((mv.get("to") or {}).get("zoom", 1.0)), mv.get("ease", "inout")))
+    z = scene.get("zoom_macro")
+    if z:
+        tt = z.get("t", [0, "end"])
+        a, b = _when(tt[0], dur), _when(tt[1], dur)
+        za, zb = z.get("zoom", [1.0, 2.0])
+        if z.get("dir") == "pull":
+            za, zb = zb, za
+        if a is not None and b is not None:
+            segs = [s for s in segs if s[1] <= a + 1e-6] + [(a, b, float(za), float(zb), "inout")]
+
+    def fn(t):
+        zoom = 1.0
+        for t0, t1, za, zb, ease in segs:
+            if t >= t0:
+                x = 1.0 if t >= t1 else (t - t0) / max(t1 - t0, 1e-9)
+                zoom = za + (zb - za) * EASES.get(ease, EASES["inout"])(x)
+        return zoom
+    return fn
+
+
+def prerender_bars(res, mods=None, fps=24, step=2):
+    """{film frame: metres of the screen scale bar} for every scene whose bar is known from the spec alone: a zoom
+    macro with "m_per_px", or an archetype that declares prerender_mpp(P) (its own exponential zoom, for one).
+    Scenes whose bar depends on the render (a ruler measured in the picture) are left to the post-render gate G45."""
+    import archetypes
+    from .ease import Track
+    from .refkit import nice_bar
+    mods = mods or archetypes.load()
+    bars, t_film = {}, 0.0
+    for s in res["scenes"]:
+        dur = float(s.get("dur", 0))
+        mod = mods.get(s["archetype"])
+        z = s.get("zoom_macro") or {}
+        tracks = {m["param"]: Track(m["keys"], m.get("ease", "inout")) for m in s.get("motion", [])
+                  if all(isinstance(k[0], (int, float)) for k in m["keys"])}
+        params = dict(s.get("params", {}))
+
+        def P(name, t=0.0, tracks=tracks, params=params, mod=mod):
+            if name in tracks:
+                return tracks[name].at(t)
+            if name in params:
+                return params[name]
+            return (getattr(mod, "PARAMS", {}).get(name) or (None,))[0]
+        mpp = None
+        if z and z.get("bar", True) and z.get("m_per_px"):
+            mpp = (lambda t, v=float(z["m_per_px"]): v)
+        elif mod is not None and hasattr(mod, "prerender_mpp"):
+            mpp = mod.prerender_mpp(P)
+        if mpp is not None:
+            zoom = camera_zoom_fn(s)
+            for f in range(0, int(round(dur * fps)), step):
+                t = f / fps
+                b = nice_bar(mpp(t) / zoom(t))
+                if b:
+                    bars[int(round(t_film * fps)) + f] = b[0]
+        t_film += dur
+    return bars
+
+
+def caption_scale_prerender(res, tl, fps=24):
+    """Captions naming a length against the scale bar the spec implies (10x apart fails). -> [problem strings]."""
+    from .refgates import caption_scale_problems
+    from .refkit import caption_track
+    bars = prerender_bars(res, fps=fps)
+    caps = [(c["t"], c["end"], c["text"]) for c in caption_track(tl, res)]
+    out = []
+    # the gate checks every frame; the spec bars are sampled every 2 frames, so spread each sample to its pair
+    full = dict(bars)
+    for f, m in bars.items():
+        full.setdefault(f + 1, m)
+    for t, cap, m in caption_scale_problems(caps, full, fps):
+        out.append(f"caption '{cap}' at {t:.2f} s names a length 10x away from the scale bar the spec shows ({m:g} m)")
+    return out

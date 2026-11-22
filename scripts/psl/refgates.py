@@ -359,13 +359,15 @@ def label_metrics(frame_idx, box, pal, scale_out=4):
         return None, None
     inside = frame_idx[y0:y1, x0:x1]
     lum = rel_lum(pal.rgb[inside])
-    ink = float(np.percentile(lum, 95))
+    ink_hi, ink_lo = float(np.percentile(lum, 95)), float(np.percentile(lum, 5))   # light text or dark text
     ring = np.zeros((H, W), bool)
     ring[max(0, y0 - 4):min(H, y1 + 4), max(0, x0 - 4):min(W, x1 + 4)] = True
     ring[max(0, y0 - 1):min(H, y1 + 1), max(0, x0 - 1):min(W, x1 + 1)] = False
     bg = float(np.median(rel_lum(pal.rgb[frame_idx[ring]]))) if ring.any() else 0.0
-    hi, lo = max(ink, bg), min(ink, bg)
-    return (y1 - y0) * scale_out, (hi + 0.05) / (lo + 0.05)
+
+    def ratio(a, b):
+        return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+    return (y1 - y0) * scale_out, max(ratio(ink_hi, bg), ratio(ink_lo, bg))
 
 
 def ocr_labels(clip, step_s=0.5):
@@ -408,7 +410,21 @@ def ocr_labels(clip, step_s=0.5):
     return out
 
 
+def label_safe_area(clip, W, H):
+    """(x0, y0, x1, y1) a label box must stay inside on every frame: clear of the frame edge by 2 px (its outline
+    included) and below the caption rows."""
+    return (2, int(clip.cap_rows[1]), W - 2, H - 2)
+
+
+def off_safe(box, safe):
+    x0, y0, x1, y1 = box
+    return x0 < safe[0] or y0 < safe[1] or x1 > safe[2] or y1 > safe[3]
+
+
 def g39_labels(clip):
+    """Every label over its whole time on screen: its box stays inside the safe area on every logged frame, and its
+    glyph height and contrast pass at the start, the middle and the end of that time (flash and transition frames
+    left out). A label that drifts off the frame during a camera move fails."""
     labels = clip.labels
     source = "text log"
     if labels is None:
@@ -417,20 +433,40 @@ def g39_labels(clip):
     if labels is None:
         return _r(True, "labels not measurable (no text log and no OCR engine)", "hard", skipped=True)
     frames = clip.clean if (clip.clean is not None and source == "text log") else clip.final
-    seen, bad, rows = {}, [], []
-    for f, box, text, sid in labels:                   # measure each label in the middle of its time on screen
-        if f < len(frames) and f not in clip.skip:      # never judge a label on a flash or transition frame
+    H, W = frames.shape[1:3]
+    safe = label_safe_area(clip, W, H)
+    seen, bad, rows, outside = {}, [], [], {}
+    for f, box, text, sid in labels:
+        if f >= len(frames):
+            continue
+        if source == "text log" and off_safe(box, safe) and (sid, text) not in outside:
+            outside[(sid, text)] = (round(f / clip.fps, 2), text[:18], tuple(int(v) for v in box))
+        if f not in clip.skip:                          # never judge size or contrast on a flash or transition frame
             seen.setdefault((sid, text), []).append((f, box))
     for (sid, text), occ in seen.items():
-        f, box = occ[len(occ) // 2]
-        gh, cr = label_metrics(frames[f], box, clip.pal)
-        if gh is None:
+        picks = sorted({0, len(occ) // 2, len(occ) - 1})
+        worst = None
+        for i in picks:                                 # start, middle and end of the label's time on screen
+            f, box = occ[i]
+            gh, cr = label_metrics(frames[f], box, clip.pal)
+            if gh is None:
+                continue
+            fail = gh < GLYPH_MIN_OUT_PX or cr < CONTRAST_MIN
+            if worst is None or (fail and not worst[0]) or (fail == worst[0] and cr < worst[3]):
+                worst = (fail, f, gh, cr)
+        if worst is None:
             continue
+        fail, f, gh, cr = worst
         rows.append((text[:18], gh, round(cr, 1)))
-        if gh < GLYPH_MIN_OUT_PX or cr < CONTRAST_MIN:
+        if fail:
             bad.append((round(f / clip.fps, 2), text[:18], gh, round(cr, 1)))
-    return _r(not bad, f"{len(rows)} labels ({source}); glyph >= {GLYPH_MIN_OUT_PX} px at 1080x1920 and contrast >= {CONTRAST_MIN}:1"
-              + (f"; failing (s, text, glyph px, contrast): {bad[:8]}" if bad else ""), "hard", count=len(rows), failing=bad[:30])
+    out = list(outside.values())
+    ok = not bad and not out
+    return _r(ok, f"{len(rows)} labels ({source}); glyph >= {GLYPH_MIN_OUT_PX} px at 1080x1920 and contrast >= {CONTRAST_MIN}:1 "
+              f"at start, middle and end; box inside {safe} on every frame"
+              + (f"; failing (s, text, glyph px, contrast): {bad[:8]}" if bad else "")
+              + (f"; outside the safe area (first s, text, box): {out[:6]}" if out else ""), "hard",
+              count=len(rows), failing=bad[:30], outside=out[:30])
 
 
 # ------------------------------------------------------------------ G40 tiled sprites

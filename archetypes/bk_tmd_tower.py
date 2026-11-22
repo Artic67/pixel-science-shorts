@@ -50,7 +50,7 @@ PARAMS = {
                     "peak after 1.5 s with floor and sphere opposite; 0 is off"),
     "slowmo_s": (1.0, "length of the slow-motion beat in film seconds"),
     "slowmo_rate": (0.4, "sim speed during the slow-motion beat"),
-    "label_scale": (1, "scale of the archetype's own labels (floor numbers, FLOOR/BALL, slow-motion and speed tags); "
+    "label_scale": (2, "scale of the archetype's own labels (floor numbers, FLOOR/BALL, slow-motion and speed tags); "
                        "above 1 they also get a dark plate"),
     "ball_key": (0.0, "damper view: key light on the sphere 0..1 (the sphere is the brightest area, with a lit rim on "
                       "its upper right; the ceiling pool dims to match); 0 is off"),
@@ -240,7 +240,7 @@ def _intro(sc, dur):
         else:
             k = (t - f3) / (dur - f3)
             frame[:] = np.where((mask < k)[..., None], frame, near.render(f))
-    sc.fx("intro", fx)
+    sc.fx("intro", fx, covers=True)
     sc.event(f1, "dissolve to the window")
     sc.event(f3, "dissolve into the chamber")
     sc.kind("exterior intro")
@@ -253,6 +253,15 @@ def _clamp_x(sc, x, w, m=6, depth=1.0):
     lo = (m - sc.W / 2) / zl + sc.W / 2 + cx * depth
     hi = (sc.W - m - sc.W / 2) / zl + sc.W / 2 + cx * depth - w
     return max(lo, min(hi, x))
+
+
+def _clamp_y(sc, y, h, m=6, depth=1.0):
+    """Home-view y for something h px tall so it lands >= m px inside the screen under the current camera."""
+    _, cy, z = sc.cam
+    zl, dy = sc._zy(z, depth)
+    lo = (m - sc.H / 2) / zl + sc.H / 2 + cy * dy
+    hi = (sc.H - m - sc.H / 2) / zl + sc.H / 2 + cy * dy - h
+    return max(lo, min(hi, y))
 
 
 def _text_w(s, scale=1):
@@ -482,7 +491,7 @@ def _twin(sc, bx):
     H = GROUND - TOP
     spx = float(P("sway_px"))
     ratio = float(P("twin_ratio"))
-    towers = ((72, 1.0, False, "NO BALL", "rust"), (198, ratio, True, "BALL", "gold"))
+    towers = ((72, 1.0, False, "NO BALL", "cream1"), (198, ratio, True, "BALL", "gold"))
     for cx, amp, ball, word, col in towers:
         def dx(y, t, amp=amp):
             return spx * amp * bx(t) * (max(GROUND - y, 0) / H) ** 1.6
@@ -619,7 +628,10 @@ def _damper(sc, bx, bz, zvel, slow=(0.0, 1.0, 1.0)):
             y = F92 + k * FLOOR_STEP
             cv.rect(x0, y - 4, x1 - x0, 3, "grey2")
             cv.rect(x0, y - 4, x1 - x0, 1, "grey4")
-            cv.text(f"{92 - k}", x1 - 22, y - 16, color="ochre", outline=None)
+            ls_f = int(P("label_scale"))                    # floor numbers on painted plaques, at label scale
+            wf, yf = _text_w(f"{92 - k}", ls_f), y - 8 - 5 * ls_f
+            cv.rect(x1 - 12 - wf, yf - 4, wf + 8, 5 * ls_f + 8, "slate0")
+            cv.text(f"{92 - k}", x1 - 8 - wf, yf, color="gold", outline="slate0", scale=ls_f)
             for lx in (x0 + 20, x1 - 30):
                 cv.rect(lx, y - 7, 4, 2, "cream1")
                 cv.px(lx + 1, y - 5, "gold")
@@ -736,8 +748,9 @@ def _damper(sc, bx, bz, zvel, slow=(0.0, 1.0, 1.0)):
                     cv.poly([(x1 + 3 * s, y), (x1 - 3 * s, y - 4), (x1 - 3 * s, y + 4)], col, outline="slate0")
                     ls_ = int(P("label_scale"))
                     w = _text_w(word, ls_)
-                    tx = x1 + 6 if s > 0 else x1 - 6 - w
-                    cv.text(word, _clamp_x(sc, tx, w), ty, color=col, outline="slate0", scale=ls_)
+                    tx = _clamp_x(sc, x1 + 6 if s > 0 else x1 - 6 - w, w)
+                    cv.rect(tx - 4, ty - 4, w + 8, 5 * ls_ + 8, "slate0")     # plate: legible on any wall
+                    cv.text(word, tx, ty, color=col, outline="slate0", scale=ls_)
         sc.layer("rest_marks", marks, depth=1.0, static=False)
         sc.kind("rest line", "offset arrow", "rest ghost")
     sc.size("steel sphere diameter", 5.5, 2 * BALL_R, "main")
@@ -789,6 +802,7 @@ def _damper(sc, bx, bz, zvel, slow=(0.0, 1.0, 1.0)):
     def tag(cv, word, x, y, col="cream1"):           # label at label_scale; above 1 on a dark plate
         w = _text_w(word, ls)
         x = _clamp_x(sc, x, w, m=8)
+        y = _clamp_y(sc, y, 5 * ls + 3, m=6)             # the whole tag (and its plate) stays inside the frame
         if ls > 1:
             cv.rect(x - 3, y - 3, w + 6, 5 * ls + 6, "slate0")
             cv.rect(x - 3, y - 3, w + 6, 1, col)

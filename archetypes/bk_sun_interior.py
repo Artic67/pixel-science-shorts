@@ -612,6 +612,16 @@ def _granule_field(pt, col, r, dx, dy, s, t, zl, ramp, bay):
     return np.where(sel[..., None], gran, col)
 
 
+def prerender_mpp(P):
+    """Metres per home-view pixel over time, from the spec alone (the pre-render caption lint): only the zoom mode
+    draws a screen scale bar. -> fn(t) or None."""
+    if P("mode") != "zoom":
+        return None
+    sun_m = float(P("sun_km")) * 1000
+    s0, s1 = sun_m / ZOOM_R, float(P("step_cm")) / 100 / ZOOM_STEP
+    return lambda t: s0 * (s1 / s0) ** _clamp(float(P("zoom_log", t)))
+
+
 def _screen_bar(sc, mpp):
     """Screen-fixed scale bar that steps through 1, 2, 5 x 10^k as the drawn scale changes (camera zoom included)."""
     fnt = font("label8")

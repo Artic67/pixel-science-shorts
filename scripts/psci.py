@@ -126,7 +126,21 @@ def run_checks(film, facts, quiet=False):
 
 def cmd_check(a):
     film, facts = load_film(a.film_dir)
-    ok, *_ = run_checks(film, facts)
+    ok, problems, *_ = run_checks(film, facts)
+    if ok:                                    # pre-render caption/scale-bar lint, on the voice timing when it exists
+        from psl import checks, read_json, spec
+        vp = Path(a.film_dir) / "audio" / "voice" / "voice.json"
+        reg = read_json(vp) if vp.exists() else None
+        try:
+            res, tl = spec.resolve(film, reg)
+            lint = checks.caption_scale_prerender(res, tl)
+        except Exception as e:                # a spec the build would refuse is reported by the build
+            lint = []
+            say(f"caption/scale lint skipped: {e}")
+        say(f"caption/scale lint: {'ok' if not lint else str(len(lint)) + ' problem(s)'}" + ("" if reg else " (estimated timing)"))
+        for e in lint[:10]:
+            say(f"  - {e}")
+        ok = not lint
     sys.exit(0 if ok else 1)
 
 
@@ -145,7 +159,7 @@ def fit_length(film, reg, d, engine, log):
     notes = []
     work = copy.deepcopy(film)
     res, tl = spec.resolve(work, reg)
-    locked = bool((film.get("audio") or {}).get("tempo_lock"))   # the user fixed the voice speed: never retime it
+    locked = bool((film.get("audio") or {}).get("tempo_lock", True))   # default: never speed the voice up; "tempo_lock": false allows it
     if locked and tl["duration"] > lim["max"]:
         raise SystemExit(f"tempo_lock: the film runs {tl['duration']:.2f} s, over the {lim['max']} s window; shorten gaps or pads")
     if tl["duration"] > lim["max"] - 0.3 and reg and not locked:
@@ -207,6 +221,13 @@ def cmd_build(a):
         res, tl, reg, fit_notes = fit_length(film, reg, d, a.engine, say)
     except SpecError as e:
         say(f"BUILD STOPPED: {e}")
+        sys.exit(1)
+    from psl import checks as _checks
+    lint = _checks.caption_scale_prerender(res, tl)          # what the spec already says about scale bars
+    if lint:
+        for e in lint[:10]:
+            say(f"  - {e}")
+        say("BUILD STOPPED: pre-render caption/scale-bar lint (nothing was rendered)")
         sys.exit(1)
     write_json(build / "film.resolved.json", res)
     write_json(build / "timeline.json", tl)
@@ -474,6 +495,20 @@ def cmd_deliver(a):
     ok, lines = review_state(d)
     for ln in lines:
         say(ln)
+    manual = getattr(a, "manual_review", None)
+    if manual is not None and not ok:
+        note = " ".join(str(manual).split())
+        if not note:
+            sys.exit("--manual-review needs a note saying what was reviewed")
+        import datetime
+        stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+        who = getattr(a, "reviewer", None) or "user"
+        rn = d / "run_notes.md"
+        with open(rn, "a", encoding="utf-8") as fh:
+            fh.write(f"\n## Manual review (deliver)\n- {stamp}, reviewer: {who}, pack {g.get('pack')}: {note}\n"
+                     f"- Replaced the fresh reviewer pass; review state at the time: {'; '.join(lines)[:400]}\n")
+        say(f"WARNING: delivering on a manual review by {who} ({stamp}); the reviewer pass was not run. Logged in {rn.name}.")
+        ok = True
     if not ok and not best:
         sys.exit("DELIVERY STOPPED: reviews are not green")
     film, facts = load_film(d)
@@ -541,6 +576,10 @@ def main():
         if name == "deliver":
             p.add_argument("--best-effort", action="store_true",
                            help="deliver even when gates fail or reviews are not green; writes out/DEFECTS.md")
+            p.add_argument("--manual-review", metavar="NOTE",
+                           help="a person reviewed this cut: replaces the fresh reviewer pass (gates must still pass); "
+                                "the note, date and reviewer go to run_notes.md")
+            p.add_argument("--reviewer", default="user", help="who did the manual review (default: user)")
     p = sub.add_parser("tts")
     p.add_argument("film_dir")
     p.add_argument("--engine", default="auto")

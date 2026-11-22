@@ -121,7 +121,7 @@ Values: `period_s`, `mass_ratio_pct`, `damper_zeta_pct`, `building_zeta_pct`, `t
 | `slowmo` | `0.0` | film second at the centre of a slow-motion beat (sim time slows); -1 picks the first sphere peak after 1.5 s with floor and sphere opposite; 0 is off |
 | `slowmo_s` | `1.0` | length of the slow-motion beat in film seconds |
 | `slowmo_rate` | `0.4` | sim speed during the slow-motion beat |
-| `label_scale` | `1` | scale of the archetype's own labels (floor numbers, FLOOR/BALL, slow-motion and speed tags); above 1 they also get a dark plate |
+| `label_scale` | `2` | scale of the archetype's own labels (floor numbers, FLOOR/BALL, slow-motion and speed tags); above 1 they also get a dark plate |
 | `ball_key` | `0.0` | damper view: key light on the sphere 0..1 (the sphere is the brightest area, with a lit rim on its upper right; the ceiling pool dims to match); 0 is off |
 | `sun_halo` | `0.0` | tower view, bands sky: dithered glow rings round the sun and a warm light on the tower's lit face 0..1; 0 is off |
 | `inset_callout` | `false` | tower view: the window on the tower stays tower-sized and a framed callout beside the tower (left side) shows it at inset_scale, with leader lines from the window |
@@ -289,7 +289,7 @@ Values: `diameter_um`, `count`
 | `tint` | `"blue"` | field colour: blue, green, rose or amber |
 | `grow` | `1.0` | size factor of the objects, 0.3 to 2 (animatable) |
 | `base_um` | `20.0` | real size in micrometres at grow = 1, for the diameter value |
-| `scale_label` | `"10 \u00b5m"` | text on the scale bar (written by the art director, must match a fact) |
+| `scale_label` | `"0.01 MM"` | text on the scale bar (written by the art director, must match a fact) |
 | `flow` | `0.02` | drift speed of the field, box widths per second |
 | `light` | `0.5` | illumination strength (animatable) |
 | `bar_px` | `0` | droplets: when > 0, the scale bar is this many px long and the droplets are drawn at that diameter (within 10%), so the bar equals one droplet of base_um; 0 keeps the default 44 px bar |

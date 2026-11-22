@@ -4,6 +4,7 @@ import math
 import numpy as np
 
 from psl import props
+from psl.font import font
 
 NAME = "human_scale"
 DOC = ("A line-up drawn to scale at dusk under five parallax layers (hazed far range, snow range, hills, treeline, "
@@ -318,18 +319,24 @@ def build(sc):
             cv.rect(rx, TOP - 8, 2, GROUND - TOP + 8, "cream1")
             cv.rect(rx - 1, TOP - 8, 1, GROUND - TOP + 8, "ink")
             step = _nice(span / 6)
-            m = 0.0
+            every = 1 if step * ppm >= 14 else (2 if 2 * step * ppm >= 14 else 4)   # 40 px numbers need 14 px rows
+            m, k_ = 0.0, 0
             while m <= span * 1.02:
                 y = GROUND - m * ppm
                 tx = (rx - 6, rx - 8) if left else (rx + 2, rx + 10)
                 cv.rect(tx[0], y, 6, 1, "cream1")
                 cv.rect(tx[0], y + 1, 6, 1, "ink")
-                if left:
-                    cv.text(f"{m:g}", tx[1], y - 2, color="cream1", outline="ink", align="right")
-                else:
-                    cv.text(f"{m:g}", tx[1], y - 2, color="cream1", outline="ink")
+                if k_ % every == 0:                        # numbers on a plate, on the side with room for them
+                    lab = f"{m:g}"
+                    wl = font("label8").width(lab) * 2
+                    lx = tx[1] - wl if (left and tx[1] - wl >= 6) else (rx + 10 if left else tx[1])
+                    lx = min(lx, 264 - wl)
+                    cv.rect(lx - 3, y - 8, wl + 6, 16, "ink")
+                    cv.text(lab, lx, y - 5, color="cream1", outline="ink", scale=2)
                 m += step
-            cv.text("M", rx - 3, TOP - 18, color="amber", outline="ink")
+                k_ += 1
+            cv.rect(max(3, rx - 9), TOP - 25, 16, 16, "ink")
+            cv.text("M", max(6, rx - 6), TOP - 22, color="amber", outline="ink", scale=2)
         for i, (x, it) in enumerate(zip(xs, items)):
             h = float(it["height_m"]) * ppm
             if lift[i] == 0:
@@ -346,7 +353,7 @@ def build(sc):
                 e = props.drawn_extent(before, after, 0)
                 meas[i] = float(e[1] - e[0] + 1) if e else 0.0
             if it.get("label"):
-                cv.text(str(it["label"]).upper(), x, GROUND + 14, color="cream1", outline="ink", align="center")
+                cv.text(str(it["label"]).upper(), x, GROUND + 12, color="cream1", outline="ink", align="center", scale=2)
     sc.layer("ground_items", ground, depth=1.0)
     sc.kind("grass", "path", "ruler", "ruler tick", "item label", *{it["kind"] for it in items})
     for i in range(3):

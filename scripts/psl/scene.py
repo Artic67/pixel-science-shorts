@@ -17,6 +17,7 @@ from .ease import EASES, Track, lerp, on_twos, smooth_noise, snap
 from .font import caps, draw_text, font
 
 MARGIN = 48
+LABEL_SIZE = 2         # default annotation scale: 8 px face x 2 = 40 px caps at 1080x1920 (G39 needs 32)
 SAFE_Y = 98            # the subject stays below this row; rows above belong to the caption
 BAND_BOTTOM = 84       # last row a two-line caption band can cover
 
@@ -103,8 +104,10 @@ class Scene:
         self.info["depths"].add(round(float(depth), 2))
         return it
 
-    def fx(self, name, fn):
-        self.items.append({"kind": "fx", "name": name, "fn": fn})
+    def fx(self, name, fn, covers=False):
+        """fn(frame, t, scene) after the items before it. covers: the effect can repaint the picture (an intro shot
+        drawn over the scene), so layer text under what it repaints is not logged as visible."""
+        self.items.append({"kind": "fx", "name": name, "fn": fn, "covers": covers})
 
     def log_text(self, name, box, text):
         """Screen-space text drawn by an effect (a screen-fixed scale bar label): G39 measures it like a label."""
@@ -112,6 +115,21 @@ class Scene:
 
     def log_bar(self, metres):
         self._bar_now = float(metres)
+
+    def _drop_covered(self, alpha):
+        """Forget layer texts that a later layer covers (alpha over half on more than half of the text box): an
+        interior label behind an exterior shot, say. G39 judges only text a viewer can see."""
+        if not self._frame_texts:
+            return
+        keep = []
+        for item in self._frame_texts:
+            name, (x0, y0, x1, y1), text = item
+            if name.startswith("layer:"):
+                xa, ya, xb, yb = max(0, x0), max(0, y0), min(self.W, x1), min(self.H, y1)
+                if xb > xa and yb > ya and (alpha[ya:yb, xa:xb] > 127).mean() > 0.5:
+                    continue
+            keep.append(item)
+        self._frame_texts = keep
 
     def _log_layer_texts(self, it, texts, t):
         cx, cy, z = self.cam
@@ -308,7 +326,12 @@ class Scene:
         frame = np.zeros((self.H, self.W, 3), dtype=np.float32)
         for it in self.items:
             if it["kind"] == "fx":
-                it["fn"](frame, t, self)
+                if it.get("covers") and self._frame_texts:
+                    before = frame.copy()
+                    it["fn"](frame, t, self)
+                    self._drop_covered((np.abs(frame - before).max(-1) > 1.0) * 255)
+                else:
+                    it["fn"](frame, t, self)
                 continue
             if it["static"]:
                 arr = it["arr"]
@@ -327,11 +350,12 @@ class Scene:
                 it["draw"](cv, t)
                 arr = np.array(cv.im)
                 texts = cv.texts
-            if texts:
-                self._log_layer_texts(it, texts, t)
             iy, ix = self._maps(it["depth"], it["drift"], t)
             src = arr[iy][:, ix]
             a = src[..., 3]
+            self._drop_covered(a)                        # text from earlier layers that this layer hides is not shown
+            if texts:
+                self._log_layer_texts(it, texts, t)
             if a.min() == 255:
                 frame[:] = src[..., :3]
             else:
@@ -594,11 +618,13 @@ class Scene:
                         _line(frame, ex_, by - 3, ex_, by + 3, col, 1)
                     from .refkit import fmt_m           # thousands separators; no micro sign in the caps font
                     text = fmt_m(val)
-                    draw_text(frame, text, bx, by - 10, col, fnt, dark)
-                    log.append((nid, (bx, by - 10, bx + fnt.width(text), by - 10 + fnt.cap_height), text))
+                    tw = fnt.width(text) * 2
+                    frame[max(0, by - 19):by - 2, max(0, bx - 5):bx + tw + 5] = dark
+                    draw_text(frame, text, bx, by - 14, col, fnt, dark, scale=2)
+                    log.append((nid, (bx, by - 14, bx + tw, by - 14 + fnt.cap_height * 2), text))
                 continue
             if kind == "tag":
-                scl = int(n.get("size", 1))
+                scl = int(n.get("size", LABEL_SIZE))
                 if n.get("plate"):                      # opt-in dark backing behind the text
                     w_ = fnt.width(text) * scl
                     frame[max(0, int(n["y"]) - 2):int(n["y"]) + fnt.cap_height * scl + 3,
@@ -610,7 +636,7 @@ class Scene:
             sx, sy = self.project(ax, ay, 1.0 if d is None else d)
             sx, sy = snap(sx), snap(sy)
             if kind in ("label", "counter"):
-                scl = int(n.get("size", 1))
+                scl = int(n.get("size", LABEL_SIZE))
                 w = fnt.width(text) * scl
                 if "x" in n:
                     tx, ty = int(n["x"]), int(n["y"])
@@ -644,11 +670,12 @@ class Scene:
                 if shown and grow >= 1:
                     tx = snap((sx + ex) / 2 + n.get("dx", 5))
                     ty = snap((sy + ey) / 2 + n.get("dy", -3))
-                    w = fnt.width(text)
+                    sz = int(n.get("size", LABEL_SIZE))
+                    w = fnt.width(text) * sz
                     tx = max(4, min(self.W - w - 4, tx))
-                    draw_text(frame, shown, tx, ty, col, fnt, dark)
+                    draw_text(frame, shown, tx, ty, col, fnt, dark, scale=sz)
                     if shown == text:
-                        log.append((nid, (tx, ty, tx + w, ty + fnt.cap_height), text))
+                        log.append((nid, (tx, ty, tx + w, ty + fnt.cap_height * sz), text))
             elif kind == "ring":
                 r = n.get("r", 10) + (1.5 * math.sin(tt * 5) if n.get("pulse", True) else 0)
                 r *= 0.4 + 0.6 * EASES["overshoot"](grow)
