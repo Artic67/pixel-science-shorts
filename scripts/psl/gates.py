@@ -44,6 +44,8 @@ class Ctx:
         self.clean = np.concatenate([self.scenes[s["id"]][0] for s in tl["scenes"]])
         self.fps = tl["fps"]
         self.cuts = [int(round(s["t"] * self.fps)) for s in tl["scenes"]][1:]
+        from .refkit import transition_frames
+        self.skip = transition_frames(film, tl, self.pal)      # flash and transition frames: not sampled by look gates
 
     def L(self, idx):
         return self.luma_lut[idx]
@@ -242,7 +244,8 @@ def g_luma(c):
     rows, bad = [], []
     for s in c.tl["scenes"]:
         a = int(round(s["t"] * c.fps))
-        L = c.L(c.final[a:a + s["frames"]:3])
+        idx = [f for f in range(a, a + s["frames"], 3) if f not in c.skip] or [a + s["frames"] - 1]
+        L = c.L(c.final[idx])
         mean, center = float(L.mean()), float(L[:, ys, xs].mean())
         rows.append((s["id"], round(mean), round(center)))
         if mean < lo_mean or center < lo_center:
@@ -384,13 +387,42 @@ def _shown_t(c, q):
     return q["shown_t"]
 
 
+def _norm_word(w):
+    return re.sub(r"[^\w.]", "", w.lower().replace(",", "")).strip(".")
+
+
+def measured_spoken(aligned, tl, q):
+    """Spoken time of a cue's number from forced alignment (build/aligned_words.json, scripts/bk_align.py), or None
+    when there is none or the voice line has moved since it was measured. A counter cue (its number is a value name)
+    takes the line's number word nearest the estimate."""
+    if not aligned:
+        return None
+    line = aligned.get("lines", {}).get(q["voice"])
+    v = next((x for x in tl["voice"] if x["id"] == q["voice"]), None)
+    if not line or not v or abs(line["t"] - v["t"]) > 0.02:
+        return None
+    nums = [(w, s0) for w, s0, _, _ in line["words"] if re.fullmatch(r"\d[\d.]*", _norm_word(w))]
+    tok = _norm_word(str(q["number"]).split()[0])
+    hit = [s0 for w, s0 in nums if _norm_word(w) == tok]
+    if hit:
+        return min(hit, key=lambda s0: abs(s0 - q["spoken_t"]))
+    return min(nums, key=lambda p: abs(p[1] - q["spoken_t"]))[1] if nums else None
+
+
 def g_number_sync(c, limit=0.5):
-    """Every number (caption or annotation) appears within limit seconds of the moment it is spoken."""
-    cues = [dict(q, shown_t=_shown_t(c, q)) for q in c.tl["cues"]]
+    """Every number (caption or annotation) appears within limit seconds of the moment it is spoken. Spoken times
+    are measured by forced alignment when build/aligned_words.json matches the voice timeline, else estimated."""
+    path = Path(c.dir) / "build" / "aligned_words.json" if getattr(c, "dir", None) else None
+    aligned = json.loads(path.read_text(encoding="utf-8")) if path and path.exists() else None
+    cues = []
+    for q in c.tl["cues"]:
+        m = measured_spoken(aligned, c.tl, q)
+        cues.append(dict(q, shown_t=_shown_t(c, q), spoken_t=q["spoken_t"] if m is None else m, measured=m is not None))
     late = [(q["number"], q["voice"], q["kind"] if "kind" in q else "", round(q["shown_t"] - q["spoken_t"], 2))
             for q in cues if abs(q["shown_t"] - q["spoken_t"]) > limit]
     worst = max((abs(q["shown_t"] - q["spoken_t"]) for q in cues), default=0.0)
-    return _ok(not late, f"{len(cues)} number cues, worst offset {worst:.2f} s (limit {limit})" + (f"; off: {late[:5]}" if late else ""),
+    nm = sum(q["measured"] for q in cues)
+    return _ok(not late, f"{len(cues)} number cues ({nm} measured by alignment), worst offset {worst:.2f} s (limit {limit})" + (f"; off: {late[:5]}" if late else ""),
                cues=len(cues), worst=round(worst, 2))
 
 
@@ -557,6 +589,8 @@ def g_caption_safe(c):
     bad, worst = [], (0.0, 0.0)
     for cap in c.tl["captions"]:
         f = min(len(c.final) - 1, int(round((cap["t"] + cap["end"]) / 2 * c.fps)))
+        while f in c.skip and f + 1 < len(c.final):
+            f += 1
         r = caption_render(cap["text"], c.pal, cfg, (c.final.shape[2], c.final.shape[1]))
         _, m = c.scenes[cap["scene"]]
         lf = min(len(m["subject"]) - 1, f - starts[cap["scene"]]) if m["subject"] else None
@@ -568,6 +602,29 @@ def g_caption_safe(c):
                        + (", subject in the caption rows" if rep["subject_in_zone"] else ""))
     return _ok(not bad, f"picture under the caption: worst edge share {worst[0]} (limit 0.16), worst luma spread {worst[1]} (limit 26); subject never in the caption rows"
                if not bad else "; ".join(bad[:5]), count=len(bad))
+
+
+def reveal_problems(texts, reveal=None, fps=24):
+    """Every frame of each label's typed reveal shows whole words only. The edge-clipping check (text_margin) looks at
+    the label box, which always holds the full text, so a frame showing '0.09 C' mid-reveal passed it."""
+    if reveal is None:
+        from .scene import reveal_text as reveal
+    bad = []
+    for text in sorted(set(texts)):
+        words = text.split()
+        for k in range(int(2.0 * fps)):
+            shown = reveal(text, k / fps)
+            if shown and shown != text and shown.split()[-1] not in words:
+                bad.append((text, shown, round(k / fps, 3)))
+                break
+    return bad
+
+
+def g_label_reveal(c):
+    texts = [t for _, (_, m) in c.scenes.items() for items in m["text_log"].values() for _, _, t in items]
+    bad = reveal_problems(texts)
+    return _ok(not bad, f"{len(set(texts))} label texts: every reveal frame shows whole words"
+               + (f"; cut words (text, shown, age s): {bad[:6]}" if bad else ""), count=len(bad))
 
 
 def g_label_layout(c):
@@ -773,7 +830,7 @@ def run_all(film, tl, paths, film_dir, mp4, audio_report=None, log=print):
         "number_sync": g_number_sync(c), "caption_placeholders": g_caption_placeholders(c), "text_margin": g_text_margin(c),
         "band_alpha": g_band_alpha(c), "luma": g_luma(c), "text_contrast": g_text_contrast(c),
         "scene_load": g_scene_load(c), "subject_visibility": g_subject(c), "detail_density": g_detail(c),
-        "dither_placement": g_dither(c), "caption_safe": g_caption_safe(c), "label_layout": g_label_layout(c),
+        "dither_placement": g_dither(c), "caption_safe": g_caption_safe(c), "label_layout": g_label_layout(c), "label_reveal": g_label_reveal(c),
         "scale_honesty": g_scale(c), "scale_measure": g_scale_measure(c), "parallax": g_parallax(c), "light_plan": g_light_plan(c), "depth_planes": g_depth_planes(c), "focal_light": g_focal_light(c),
         "file": g_file(c, mp4, need_audio=audio_report is not None),
     }

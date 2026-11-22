@@ -36,6 +36,8 @@ def validate(film):
     fl = (film.get("cuts") or {}).get("flash", True)
     if isinstance(fl, dict) and not 1 <= int(fl.get("frames", 2)) <= 3:
         errs.append("cuts.flash.frames must be 1 to 3")
+    if isinstance(fl, dict) and "opacity" in fl and not 0.1 <= float(fl["opacity"]) <= 0.62:
+        errs.append("cuts.flash.opacity must be 0.1 to 0.62")
     for s in film.get("scenes", []):
         sid = s.get("id")
         for a in s.get("ambient", []):
@@ -154,13 +156,42 @@ def flash_settings(film, pal):
     return int(fl.get("frames", 2)), col
 
 
-def flash_frame(idx, pal, color, k, n):
+def transition_frames(film, tl, pal, cap=3):
+    """Global frame indices of declared transition frames: the flash frames after each hard cut, and up to `cap`
+    frames into any other transition. Label, caption and brightness gates skip them: a pale flash frame is part of
+    the cut, not of the shot the gate is judging."""
+    fl = flash_settings(film, pal)
+    out, f0 = set(), 0
+    for si, s in enumerate(tl["scenes"]):
+        if si > 0:
+            kind = s.get("transition", "cut")
+            n = (fl[0] if fl else 0) if kind == "cut" else cap
+            out.update(range(f0, f0 + min(n, cap, s["frames"])))
+        f0 += s["frames"]
+    return out
+
+
+def flash_opacity(film):
+    """Peak opacity of the cut flash: cuts.flash.opacity, or None for the default fade (0.62, 0.38, 0.2)."""
+    fl = (film.get("cuts") or {}).get("flash")
+    return float(fl["opacity"]) if isinstance(fl, dict) and "opacity" in fl else None
+
+
+def flash_frame(idx, pal, color, k, n, opacity=None, keep=()):
     """Frame k (0-based) of an n-frame pale flash over a palette-index frame: a blend toward a palette colour that
-    fades out (0.62, 0.38, 0.2), snapped back to the palette without dither."""
+    fades out (0.62, 0.38, 0.2, or `opacity` scaled the same way), snapped back to the palette without dither.
+    keep: (x0, y0, x1, y1) boxes left untouched, so labels stay readable on the flash frame."""
     alpha = (0.62, 0.38, 0.2)[min(k, 2)] if n > 1 else 0.55
+    if opacity is not None:
+        alpha = opacity * alpha / (0.62 if n > 1 else 0.55)
     rgb = pal.rgb[idx].astype(np.float32)
     c = np.array(pal.c(color)[:3], dtype=np.float32)
-    return pal.quantize(rgb * (1 - alpha) + c * alpha, dither=False)
+    out = pal.quantize(rgb * (1 - alpha) + c * alpha, dither=False)
+    H, W = idx.shape
+    for x0, y0, x1, y1 in keep:
+        x0, y0, x1, y1 = max(0, int(x0) - 5), max(0, int(y0) - 4), min(W, int(x1) + 5), min(H, int(y1) + 4)
+        out[y0:y1, x0:x1] = idx[y0:y1, x0:x1]
+    return out
 
 
 # ---------------------------------------------------------------- scene hook (called by archetypes.build_scene)

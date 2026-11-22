@@ -50,6 +50,7 @@ class Clip:
         self.mp4 = mp4
         self.duration = duration or len(final) / fps
         self.luma_lut = pal.rgb.astype(np.float32) @ LUMA / 255.0
+        self.skip = {f0 + k for f0 in self.hard_cuts for k in range(3)}   # transition frames (from_ctx: the declared ones)
 
     def L(self, idx):
         return self.luma_lut[idx]
@@ -72,6 +73,7 @@ class Clip:
         clip = cls(c.final, c.pal, c.fps, clean=c.clean, spans=spans, hard_cuts=hard, captions=caption_track(c.tl, c.film),
                    metas={sid: m for sid, (_, m) in c.scenes.items()}, film=c.film, cap_rows=rows, labels=labels, mp4=mp4,
                    duration=c.tl["duration"])
+        clip.skip = set(getattr(c, "skip", ()))
         mc = Path(c.dir) / "build" / "match_cuts.json"
         clip.match_report = json.loads(mc.read_text(encoding="utf-8"))["scenes"] if mc.exists() else None
         return clip
@@ -415,7 +417,7 @@ def g39_labels(clip):
     frames = clip.clean if (clip.clean is not None and source == "text log") else clip.final
     seen, bad, rows = {}, [], []
     for f, box, text, sid in labels:                   # measure each label in the middle of its time on screen
-        if f < len(frames):
+        if f < len(frames) and f not in clip.skip:      # never judge a label on a flash or transition frame
             seen.setdefault((sid, text), []).append((f, box))
     for (sid, text), occ in seen.items():
         f, box = occ[len(occ) // 2]

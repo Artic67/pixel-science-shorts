@@ -109,7 +109,7 @@ class _Painter:
         yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
         self.xx, self.yy = xx - sc.M, yy - sc.M
         self.C = {n: np.array(sc.pal.c(n)[:3], dtype=np.float32) for n in
-                  ("navy", "indigo", "violet0", "violet1", "maroon", "rust", "orange", "gold", "cream0", "cream1", "sky", "teal", "blue1", "green1", "green2", "slate3", "slate2", "ochre")}
+                  ("navy", "indigo", "violet0", "violet1", "maroon", "rust", "orange", "gold", "cream0", "cream1", "sky", "teal", "blue1", "green1", "green2", "slate3", "slate2", "ochre", "umber", "brown")}
 
     def mix(self, a, b, k):
         k = np.clip(k, 0, 1)[..., None]
@@ -152,7 +152,9 @@ class _Painter:
     def lens_bg(self, cv, c, r, rim=True):
         dx, dy = self.xx - c[0], self.yy - c[1]
         d = np.sqrt(dx * dx + dy * dy)
-        col = self.mix("rust", "maroon", (dy + r) / (2 * r))
+        n = _vnoise(dx / 9.0, dy / 9.0, 31) + 0.35 * (dy / (2 * r))
+        lv = np.clip((n * 3).astype(int), 0, 3)
+        col = np.stack([self.C[k] for k in ("ochre", "rust", "brown", "maroon")])[lv]
         a = np.zeros(self.xx.shape + (4,), np.uint8)
         a[..., :3] = col
         a[..., 3] = np.where(d <= r, 255, 0)
@@ -264,7 +266,7 @@ def _space(sc, pt):
     def stars(cv, t):
         cv.vgrad(-sc.M, -sc.M, cv.w, cv.h, [(0.0, "violet1"), (0.5, "mauve"), (1.0, "slate3")])
         r = sc.rng("stars")
-        for i in range(110):
+        for i in range(170):
             x, y = int(r.integers(-40, 310)), int(r.integers(110, 520))
             col = ("grey3", "cream0", "blue1")[int(r.integers(0, 3))]
             cv.px(x, y, col)
@@ -276,7 +278,7 @@ def _space(sc, pt):
 
     def dust(cv, t):
         r = sc.rng("dust")
-        for _ in range(200):
+        for _ in range(320):
             x, y, w = int(r.integers(-40, 320)), int(r.integers(112, 470)), int(r.integers(6, 26))
             cv.rect(x, y, w, int(r.integers(1, 3)), ("violet1", "indigo", "mauve")[int(r.integers(0, 3))])
     sc.layer("nebula_dust", dust, depth=0.3, drift=(2.0, 0.0))
@@ -326,7 +328,15 @@ def build(sc):
     def calm(frame, t, s):                               # a calm strip under the caption rows (screen space)
         Y = 106
         top = frame[:Y].astype(np.float32)
-        row = top.mean(axis=1, keepdims=True)
+        row = top.mean(axis=1)                            # (Y, 3) row means, then a wide vertical blur
+        pad = np.concatenate([np.repeat(row[:1], 15, 0), row, np.repeat(row[-1:], 15, 0)])
+        ker = np.ones(31, np.float32) / 31
+        row = np.stack([np.convolve(pad[:, ch], ker, mode="valid") for ch in range(row.shape[1])], 1)
+        P_ = sc.pal.rgb.astype(np.float32)               # snap each row to one palette colour: no dither under captions
+        near = ((row[:, None, :3] - P_[None, :, :3]) ** 2).sum(-1).argmin(1)
+        row = row.copy()
+        row[:, :3] = P_[near, :3]
+        row = row[:, None, :]
         k = np.clip((np.arange(Y, dtype=np.float32) - (Y - 10)) / 10, 0, 1)[:, None, None] * 0.7
         frame[:Y] = np.clip(top * k + row * (1 - k), 0, 255).astype(frame.dtype)
     sc.fx("caption_calm", calm)
@@ -423,26 +433,25 @@ def _zoom(sc, pt, sun_m):
         rim = pt.surface(np.minimum(r, 1.0), t)
         col = np.where((r > 0.96)[..., None], rim, col)
         tex, wsum = np.zeros_like(r), 1e-6
+        dkk = _clamp((float(P("zoom_log", t)) - 0.9) / 0.1)    # convection drift once the zoom lands
         for k in range(-6, 10):                            # one noise octave per decade of size, faded by its pixel size
             cell = 10.0 ** k
             L = cell / s
             w = max(0.0, 1 - abs(math.log10(L) - math.log10(26 - 14 * _clamp((float(P("zoom_log", t)) - 0.35) / 0.5))) / 0.85)
             if w > 0:
-                tex += w * _vnoise(dx * s / cell + t * (0.15 + 0.5 * _clamp((float(P("zoom_log", t)) - 0.6) / 0.4)), dy * s / cell, k + 20)
+                tex += w * _vnoise(dx * s / cell + t * (0.15 + 1.4 * _clamp((float(P("zoom_log", t)) - 0.6) / 0.4)), dy * s / cell - t * 0.5 * dkk, k + 20)
                 wsum += w
         dk = _clamp((float(P("zoom_log", t)) - 0.35) / 0.5)
         tx_ = tex / wsum
         col = col * (0.84 + 0.3 * tx_)[..., None]
-        if dk > 0:                                        # close in: plasma cells in exact palette colours (edges, no dither)
-            lv = np.floor(np.clip(tx_, 0, 0.999) * 4).astype(int)
-            cells = np.stack([pt.C["rust"], pt.C["ochre"], pt.C["orange"], pt.C["gold"]])[lv]
-            col = col * (1 - dk) + cells * dk
-            d2 = (pt.xx - c[0]) ** 2 + (pt.yy - c[1]) ** 2
-            col = col * (1 + 0.35 * dk * np.exp(-d2 / (2 * 55.0 ** 2)))[..., None]
         topk = np.clip((pt.yy - 70) / 50, 0, 1)[..., None]   # calm, darker field under the caption
         col = col * (0.5 + 0.5 * topk)
-        if dk > 0:
-            col = col * (1 - 0.62 * dk) + pt.C["rust"] * (0.25 * dk)
+        if dk > 0:                                        # close in: plasma cells in exact palette colours (edges, no dither)
+            d2 = (pt.xx - c[0]) ** 2 + (pt.yy - c[1]) ** 2
+            lv = np.floor(np.clip(tx_, 0, 0.999) * 4).astype(int) + (d2 < 60.0 ** 2) - (pt.yy < 120)
+            ramp = np.stack([pt.C[n] for n in ("umber", "maroon", "brown", "rust", "ochre", "orange")])
+            cells = ramp[np.clip(lv + 1, 0, 5)]
+            col = cells if dk >= 0.999 else col * (1 - 0.62 * dk) * (1 - dk) + cells * dk
         a = np.zeros(pt.xx.shape + (4,), np.uint8)
         a[..., :3] = np.clip(col, 0, 255)
         a[..., 3] = np.where(r <= 1.0, 255, 0)
@@ -459,11 +468,19 @@ def _zoom(sc, pt, sun_m):
                 cv.ellipse(b0[0], b0[1], rr, rr, None, outline="cream1")
                 cv.ellipse(b0[0], b0[1], 2, 2, "cream1")
                 if t_full is not None and t > t_full + 0.6:      # the atom gives off new light: more steps, same length
-                    nstep = min(len(extra), int((t - t_full - 0.6) * 2.2) + 1)
+                    u_ = (t - t_full - 0.6) * 2.2
+                    nstep = min(len(extra), int(u_) + 1)
                     px_, py_ = b0
                     for j in range(nstep):
                         qx, qy = px_ + L * math.cos(extra[j]), py_ + L * math.sin(extra[j])
-                        cv.line([(px_, py_), (qx, qy)], "gold" if j < nstep - 1 else "cream1", width=2)
+                        if j == nstep - 1 and u_ < len(extra):  # the new photon still travelling along its step
+                            fr_ = u_ - math.floor(u_)
+                            hx, hy = px_ + (qx - px_) * fr_, py_ + (qy - py_) * fr_
+                            cv.line([(px_, py_), (hx, hy)], "cream1", width=2)
+                            cv.ellipse(hx, hy, 4, 4, "gold")
+                            cv.ellipse(hx, hy, 2, 2, "cream1")
+                            break
+                        cv.line([(px_, py_), (qx, qy)], "gold", width=2)
                         cv.ellipse(qx, qy, 2, 2, "cream1")
                         px_, py_ = qx, qy
     sc.layer("zoom_world", world, depth=1.0, static=False, twos=True)
@@ -539,7 +556,8 @@ def _walkmode(sc, pt, sun_m):
     P = sc.P
     step_px = int(P("step_px"))
     sc.lights(key="warm plasma light inside the lens", rim="cream lens rim", practicals=["photon", "mini Sun core"])
-    sc.light(LENS_C, 150, "orange", 0.35, flicker=0.1)
+    sc.light(LENS_C, 150, "orange", 0.5, flicker=0.1)
+    sc.light((LENS_C[0], LENS_C[1] - 30), 90, "cream0", 0.3, flicker=0.0)
 
     def mini(cv, t):
         pt.sun(cv, MINI_C, MINI_R, t, core=float(P("core", t)))
@@ -552,7 +570,7 @@ def _walkmode(sc, pt, sun_m):
         pt.lens_bg(cv, LENS_C, LENS_R)
     sc.layer("lens", mini, depth=1.0, static=False, twos=True)
     sc.kind("photosphere", "granule", "core", "cutaway face", "diffusion front")
-    _ions(sc, "plasma_ions", LENS_C, LENS_R, 30)
+    _ions(sc, "plasma_ions", LENS_C, LENS_R, 52)
     pts = _walk(sc.seed % 9973 + 1, 400, step_px, LENS_R - 10, WALK_START)
 
     def path(cv, t):
@@ -586,13 +604,14 @@ def _race(sc, pt, sun_m):
     sc.lights(key="the core glow at the foot of both columns", rim="cream panel frames", practicals=["both photons"])
     for x in (RACE["xl"], RACE["xr"]):
         sc.light((x, core), 70, "orange", 0.45, flicker=0.08)
+    sc.light((135, 250), 110, "cream0", 0.3, flicker=0.0)
 
     def columns(cv, t):
         for x, title in ((RACE["xl"], "STRAIGHT"), (RACE["xr"], "ZIGZAG")):
             x0 = x - 62
-            cv.rect(x0 + 1, 113, 122, 358, "mauve")
+            cv.rect(x0 + 1, 113, 122, 358, "slate3")
             for yy in range(116, 470, 6):
-                cv.rect(x0 + 1, yy, 122, 1, "rose")
+                cv.rect(x0 + 1, yy, 122, 1, "mauve")
             cv.frame(x0, 112, 124, 360, "slate3")
             sub = pt.yy[:, :1].ravel()
             r = np.clip((core - sub) / H, 0, 1.2)
@@ -608,7 +627,7 @@ def _race(sc, pt, sun_m):
             cv.rect(x - w // 2 - 3, surf - 2, w + 6, 3, "cream0")
             cv.text(title, x, 120, color="cream1", outline="navy", align="center")
             _bar(cv, x, 462, sun_m / H, 30, 110)
-    sc.layer("columns", columns, depth=1.0, static=False, twos=True)
+    sc.layer("columns", columns, depth=1.0, static=False)   # every frame: the convection in both columns keeps moving
     sc.kind("split panel", "solar column", "core", "radiative zone", "convection cell", "surface line", "panel scale bar")
     t_arr = next((f / sc.fps for f in range(sc.frames + 1) if float(P("straight", f / sc.fps)) >= 1), None)
     if t_arr is not None:
@@ -618,6 +637,13 @@ def _race(sc, pt, sun_m):
         x, k = RACE["xl"], _clamp(float(P("straight", t)))
         y = core - H * k
         cv.line([(x, core), (x, y)], "gold")
+        spd = H / max(0.5, float(P("straight_s")))   # px per film second, the leader's pace
+        top = y if (t_arr is None or t < t_arr) else surf
+        for j in range(22):                              # the beam behind the leader: light keeps leaving the core
+            yy = core - ((t * spd + j * 13.5) % H)
+            if yy >= top:
+                cv.rect(x - 1, int(yy) - 2, 3, 5, "cream0")
+                cv.rect(x - 3, int(yy), 7, 1, "gold")
         _photon(cv, x, int(round(y)))
         if t_arr is not None and t >= t_arr:
             u = _clamp((t - t_arr) / 0.8)
@@ -632,6 +658,12 @@ def _race(sc, pt, sun_m):
             for xx in range(xr - w // 2 + ((yy + tq) % 2), xr + w // 2, 2):
                 cv.px(xx, yy, "gold")
         cv.rect(xr - w // 2, int(fy), w, 1, "gold")
+        rj = np.random.default_rng(int(round(t * sc.fps)) + 77)   # photons trapped near the core, scattering each frame
+        for j in range(30):
+            jx = int(xr - w // 2 + 2 + rj.integers(0, w - 4))
+            jy = int(core - 4 - rj.integers(0, max(6, int(core - fy) + 24)))
+            cv.rect(jx - 1, jy, 3, 1, "cream1")
+            cv.rect(jx, jy - 1, 1, 3, "cream1")
         cv.ellipse(xr, fy, 2, 2, None, outline="cream1")
         cv.line([(xr, fy), (RACE_LENS_C[0] - RACE_LENS_R * 0.5, RACE_LENS_C[1] + RACE_LENS_R * 0.87)], "cream0")
         cv.line([(xr, fy), (RACE_LENS_C[0] + RACE_LENS_R * 0.5, RACE_LENS_C[1] + RACE_LENS_R * 0.87)], "cream0")
@@ -713,7 +745,11 @@ def _range(sc, pt, sun_m):
             cv.frame(xn, y - 10, xe - xn + 1, 21, "gold")
             if k > 0.95:
                 cv.text("MODEL DEPENDENT", (xn + xm) / 2, y - 26, color="gold", outline="navy", align="center")
-        for xx, word in ((xn, "NASA"), (xm, "M&S MODEL")):
+        gx = x0 + ((t * 70) % (x1 - x0))                 # the pointer's scan along the axis
+        cv.rect(gx, y - 1, 3, 3, "cream1")
+        for xx, word, on in ((xn, "NASA", k > 0), (xm, "MODEL", True)):   # marks arrive one by one: model, NASA, band
+            if not on:
+                continue
             cv.rect(xx, y - 12, 1, 25, "cream1")
             cv.text(word, min(max(xx, 30), 238), y + 16, color="cream1", outline="navy", align="center")
     sc.layer("range_bar", chart, depth=1.0, static=False)
@@ -757,8 +793,14 @@ def _travel(sc, pt, sun_m):
             cv.arc(TRAV_SUN[0], TRAV_SUN[1], max(1, rr - 5), max(1, rr - 5), a0 - 36, a0 + 36, "gold")
         cv.ellipse(TRAV_SUN[0], TRAV_SUN[1], rs, rs, "cream1")
         cv.ellipse(TRAV_EARTH[0], TRAV_EARTH[1], 4, 4, None, outline="slate3")
-        cv.line([(TRAV_EARTH[0] - 3, TRAV_EARTH[1] + 3), (TRAV_CALL_C[0] + TRAV_CALL_R * 0.6, TRAV_CALL_C[1] - TRAV_CALL_R * 0.8)], "cream0")
-        pt.lens_bg(cv, TRAV_CALL_C, TRAV_CALL_R, rim=True)
+        bx0, by0 = TRAV_CALL_C[0] - TRAV_CALL_R, TRAV_CALL_C[1] - TRAV_CALL_R
+        bw = 2 * TRAV_CALL_R
+        cv.line([(TRAV_EARTH[0] - 3, TRAV_EARTH[1] + 3), (bx0 + bw - 1, by0)], "cream0")   # leader: orbit point to box
+        cv.rect(bx0 - 2, by0 - 2, bw + 4, bw + 4, "slate3")
+        cv.rect(bx0, by0, bw, bw, "grey1")
+        for yy in range(by0 + 3, by0 + bw - 2, 4):        # faint scan rows: a display, not a body
+            cv.rect(bx0 + 2, yy, bw - 4, 1, "taupe")
+        cv.frame(bx0 - 1, by0 - 1, bw + 2, bw + 2, "cream0")
         dx, dy = pt.xx - TRAV_CALL_C[0], pt.yy - TRAV_CALL_C[1]
         d = np.sqrt(dx * dx + dy * dy)
         er = e_px / 2
@@ -771,11 +813,12 @@ def _travel(sc, pt, sun_m):
         arr[disc, :3] = np.clip(col[disc], 0, 255)
         arr[disc, 3] = 255
         cv.set(arr)
-        if k >= 0.999:
-            cv.ellipse(TRAV_CALL_C[0], TRAV_CALL_C[1], er + 3, er + 3, None, outline="cream1")
+        if k >= 0.999:                                   # arrival: corner ticks on the box, never a ring on the Earth
+            for cx_, cy_ in ((bx0, by0), (bx0 + bw - 4, by0), (bx0, by0 + bw - 1), (bx0 + bw - 4, by0 + bw - 1)):
+                cv.rect(cx_, cy_, 4, 1, "gold")
         _bar(cv, TRAV_CALL_C[0], TRAV_CALL_C[1] + TRAV_CALL_R - 7, earth_m / e_px, 12, 30)
     sc.layer("travel", scene, depth=1.0, static=False)
-    sc.kind("true-scale sun", "light path", "light front", "earth", "earth callout", "callout scale bar", "earth position ring")
+    sc.kind("true-scale sun", "light path", "light front", "earth", "earth callout box", "callout scale bar", "callout leader")
     sc.secondary("earth spin")
     sc.size("sun radius", sun_m, rs, "main", drawn=rs)
     sc.size("earth diameter (callout)", earth_m, e_px, "callout", drawn=e_px)

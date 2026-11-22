@@ -106,12 +106,15 @@ def render_scene(scene, film, fps=24):
             if worst is None or over > worst[0]:
                 worst = (round(float(over), 1), round(t, 2))
         asserts.append({"name": name, "outside_px": worst[0], "t": worst[1], "ok": worst[0] <= 0.5})
-    # frozen-time frames for the static-layer gate: animation time held, frame counter running
+    # frozen-time frames for the static-layer gate: animation time held, frame counter running. These probe renders
+    # write labels for frames 0, 1, 7 and the probe frame at frozen time; the label log keeps the in-order frames.
+    log_in_order = {f: list(v) for f, v in sc.text_log.items()}
     frozen = [pal.quantize(grade(sc.render(f, freeze=sc.dur * 0.5), g)) for f in (0, 1, 7)]
     static_diff = int(max((frozen[0] != frozen[1]).sum(), (frozen[0] != frozen[2]).sum()))
     # a frame rendered out of order must equal the one rendered in order
     probe = min(n - 1, 5)
     again = pal.quantize(grade(sc.render(probe), g))
+    sc.text_log = log_in_order
     # share of the frame covered by foreground layers (depth above 1), sampled at three moments
     fg = []
     for f in (0, n // 2, n - 1):
@@ -247,7 +250,8 @@ def film_frames(film, tl, paths, captions=True, pal=None):
             if prev_tail is not None and f < nt and kind != "cut" and f < len(prev_tail):
                 fr = transition(kind, prev_tail[f], fr, (f + 1) / (nt + 1))
             if flash and si > 0 and kind == "cut" and f < flash[0]:
-                fr = refkit.flash_frame(fr, pal, flash[1], f, flash[0])
+                keep = [b for _, b, _ in (meta.get("text_log") or {}).get(str(f), [])]
+                fr = refkit.flash_frame(fr, pal, flash[1], f, flash[0], refkit.flash_opacity(film), keep)
             if captions:
                 t = f_global / fps
                 for c in caps:

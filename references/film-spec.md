@@ -115,7 +115,7 @@ found no link between any visual metric and views. The default palette and the 2
 | `caption.arrival` | film | `"in_place"`: a new caption replaces the old one in the same slot with no drop-in (template) |
 | `caption.highlight` / `accent` | film | `accent` names the one accent colour; it tints the caption key word default, stepped glows and gauges |
 | `palette_preset` | film | `"default"` (unchanged) or `"dark-key"`: darker grade, neutral darks remapped to navy, indigo and violet, flash in a pale cool colour |
-| `cuts.flash` | film | pale flash on hard cuts, `{"frames": 1..3, "color": name}`; on by default for films made from the template (`"kit_version": 2`), off for older films unless set; `false` turns it off |
+| `cuts.flash` | film | pale flash on hard cuts, `{"frames": 1..3, "color": name, "opacity": 0.1..0.62}` (labels keep their pixels on flash frames); on by default for films made from the template (`"kit_version": 2`), off for older films unless set; `false` turns it off |
 | `freeze` | film | one declared still of at most 0.5 s, `{"t": s, "dur": s}`, exempt from the aliveness gate |
 | `ambient` | scene | continuous layers: `particles`, `drift`, `gauge` (bar, no digits, steps every 0.17 to 0.5 s), `idle` (subject bob). Each shot needs 2 or more continuous layers counting the archetype's own |
 | `glow` | scene | stepped halo `[{"at": anchor, "radius": logical px, "steps": 2..5, "dither_edge": true}]`, a style option (reference halos read smooth after platform compression; theirs median 79 px at 1080 wide, ours 128 to 140 px) |

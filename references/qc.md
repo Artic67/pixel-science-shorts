@@ -34,6 +34,7 @@ A failing gate makes `psci.py build` exit 1. Numbers for each run are in `review
 | dither_placement | share of isolated dither pixels and of dense 30 px cells against limits taken from the reference measurements; checker pixels must sit between two flat colours | bible limits; orphan 0.25 | engine, archetype code |
 | caption_safe | under every caption: edge share and luma spread of the clean picture; subject box out of the caption rows. The camera enforces both | 0.16, 26, none | archetype code, animator |
 | label_layout | label boxes against subject parts, other labels, caption zone, frame edge. Labels are placed by the label placer | none | engine |
+| label_reveal | every frame of a label's word-by-word reveal shows whole words (no '0.09 C'); labels enter the text log only once fully drawn | none | engine |
 | scale_honesty | declared object sizes share one px-per-metre in their plane; every length in a caption or label equals a declared size | 5% | art director |
 | scale_measure | every size an archetype measures from its painted pixels (`sc.size(..., drawn=)`) is within 10% (or 1 px) of its labelled size, and main-plane sizes follow the scene ruler | 10% | archetype / art director |
 | parallax | every exterior scene (terrain_diorama, human_scale) has 5 or more moving layers at distinct depths and a camera drift of 4 px or more | 5 layers, 4 px | animator (camera) / archetype |
@@ -46,7 +47,7 @@ A failing gate makes `psci.py build` exit 1. Numbers for each run are in `review
 | text_layout | annotation text keeps its top-left while shown (jitter), sits on whole pixels, below the caption rows, at most 2 blocks, no overlap; captions one at a time and up at least 0.7 s | animator |
 | tabular_numerals | digits share one advance in both faces; a counter keeps its width | engine |
 | caption_coverage | captions cover 85% of narration time; a caption shows no number its line does not say | writer |
-| number_sync | every cue, caption and annotation: shown within 0.5 s of spoken (`build/cues.json`); a caption number's shown time is read from the caption track (start, or its reveal if later) | animator, writer |
+| number_sync | every cue, caption and annotation: shown within 0.5 s of spoken (`build/cues.json`); a caption number's shown time is read from the caption track (start, or its reveal if later). Spoken times come from forced alignment when `build/aligned_words.json` (`scripts/bk_align.py`, faster-whisper word timestamps) matches the voice timeline, else from the word-position estimate | animator, writer |
 | caption_placeholders | a caption whose text holds a blank (`_`, `____`, `??`, `XX`, `[ ]`) or that is drawn with a hidden-number placeholder (reveal after start; checked on the rendered amber layer too). Also checked before render in `script` | writer, engine |
 | text_margin | caption boxes (outline included) keep 24 px each side at 1080 wide and stay inside the frame; annotation label boxes plus outline never touch or cross the frame edge. Captions wrap to two lines on their own when one line would break the margin | engine, animator |
 | counter_facts | a counter that names a fact shows that value within 2% | art director |
@@ -122,3 +123,7 @@ elephant shoulder 3.0 m (African bush elephant: cows about 2.5 to 2.7 m, bulls a
 Wikipedia species pages), marble 16 mm, raindrop 2 mm, cloud droplet 20 um, car 4.5 m, door 2 m.
 Brightness floors: a `dark-key` film uses 35/43 (the 10th percentile of the references in this gate's metric); the
 default floors 70/85 would fail 78% of the references.
+
+Look gates skip declared transition frames (the cut flash frames, and up to 3 frames into other transitions): luma,
+caption_safe and G39 never judge a shot on a frame that belongs to the cut. The static-layer probe renders no longer
+overwrite the label log (it held mid-scene labels on frames 0, 1 and 7, so G39 measured labels that were not drawn).

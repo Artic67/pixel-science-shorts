@@ -25,6 +25,15 @@ def _seed(*parts):
     return zlib.crc32("|".join(str(p) for p in parts).encode())
 
 
+
+def reveal_text(text, age, step=0.12):
+    """Reveal of a label `age` seconds after it starts, one whole word every `step` seconds: the first word (often the
+    number) is up from the first frame, and no frame shows a cut word such as '0.09 C' (a reviewer reads that as a
+    clipped label)."""
+    words = text.split(" ")
+    n = 1 + int(max(0.0, age) / step)
+    return text if n >= len(words) else " ".join(words[:n])
+
 class Scene:
     def __init__(self, spec, pal, film_seed=0, fps=24, size=(270, 480)):
         self.spec, self.pal, self.fps = spec, pal, fps
@@ -537,7 +546,7 @@ class Scene:
                 v = self.values[n["value"]](tt)
                 text = n.get("fmt", "{v:.1f}").format(v=v)
             text = caps(text)
-            shown = text if age >= 0.25 + 0.03 * len(text) else text[:max(0, int((age - 0.2) / 0.03))]
+            shown = reveal_text(text, age)
             if kind == "scale_bar":                     # length and label computed from the scene's declared scale
                 ppm = self.px_per_m(n.get("plane", "main"))
                 if ppm:
@@ -588,7 +597,8 @@ class Scene:
                     if n.get("plate"):                  # opt-in dark backing behind the text
                         frame[max(0, ty - 3):ty + fnt.cap_height * scl + 3, max(0, tx - 4):tx + w + 4] = dark
                     box = draw_text(frame, shown, tx, ty, col, fnt, dark, scale=scl)
-                    log.append((nid, (tx, ty, tx + w, ty + fnt.cap_height * scl), text))
+                    if shown == text:                       # gates judge a label once it is fully drawn
+                        log.append((nid, (tx, ty, tx + w, ty + fnt.cap_height * scl), text))
             elif kind == "dim":
                 bx, by, d2 = self._pos(n["b"], t)
                 ex, ey = self.project(bx, by, 1.0 if d2 is None else d2)
@@ -605,7 +615,8 @@ class Scene:
                     w = fnt.width(text)
                     tx = max(4, min(self.W - w - 4, tx))
                     draw_text(frame, shown, tx, ty, col, fnt, dark)
-                    log.append((nid, (tx, ty, tx + w, ty + fnt.cap_height), text))
+                    if shown == text:
+                        log.append((nid, (tx, ty, tx + w, ty + fnt.cap_height), text))
             elif kind == "ring":
                 r = n.get("r", 10) + (1.5 * math.sin(tt * 5) if n.get("pulse", True) else 0)
                 r *= 0.4 + 0.6 * EASES["overshoot"](grow)
