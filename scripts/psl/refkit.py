@@ -400,7 +400,7 @@ NICE = (1, 2, 5)
 def nice_bar(m_per_px, lo=18, hi=56):
     """(metres, px) of a round scale-bar length (1, 2 or 5 times a power of ten) between lo and hi pixels."""
     best = None
-    for e in range(-9, 10):
+    for e in range(-12, 10):
         for n in NICE:
             m = n * 10.0 ** e
             px = m / m_per_px

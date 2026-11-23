@@ -673,6 +673,8 @@ class Scene:
                     sz = int(n.get("size", LABEL_SIZE))
                     w = fnt.width(text) * sz
                     tx = max(4, min(self.W - w - 4, tx))
+                    if n.get("plate"):                  # opt-in dark backing behind the text, as for labels and tags
+                        frame[max(0, ty - 3):ty + fnt.cap_height * sz + 3, max(0, tx - 4):tx + w + 4] = dark
                     draw_text(frame, shown, tx, ty, col, fnt, dark, scale=sz)
                     if shown == text:
                         log.append((nid, (tx, ty, tx + w, ty + fnt.cap_height * sz), text))

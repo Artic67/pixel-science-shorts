@@ -101,13 +101,13 @@ def label_report(labels, subject=None, zone_y=CAPTION_ZONE_Y, frame=(270, 480), 
     return {"ok": not problems, "problems": problems}
 
 
-_LEN_UNITS = {"mm": 0.001, "cm": 0.01, "m": 1.0, "metre": 1.0, "metres": 1.0, "meter": 1.0, "meters": 1.0, "km": 1000.0}
+_LEN_UNITS = {"nm": 1e-9, "mm": 0.001, "cm": 0.01, "m": 1.0, "metre": 1.0, "metres": 1.0, "meter": 1.0, "meters": 1.0, "km": 1000.0}
 
 
 def size_numbers(text):
     """Lengths written in a caption or label: '1 METRE', '96 M', '2.5 KM' -> metres. Speeds (M/S) are not sizes."""
     out = []
-    for m in re.finditer(r"(\d[\d,]*(?:\.\d+)?)\s*(mm|cm|km|metres?|meters?|m)\b(?!\s*/)", text.lower().replace("*", "")):
+    for m in re.finditer(r"(\d[\d,]*(?:\.\d+)?)\s*(nm|mm|cm|km|metres?|meters?|m)\b(?!\s*/)", text.lower().replace("*", "")):
         out.append(float(m.group(1).replace(",", "")) * _LEN_UNITS[m.group(2)])
     return out
 

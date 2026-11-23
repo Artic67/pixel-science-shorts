@@ -114,6 +114,14 @@ def number_tokens(text):
     return [t.replace(",", "") for t in re.findall(r"\d[\d,]*(?:\.\d+)?", text)]
 
 
+def signed_number_tokens(text):
+    """Like number_tokens, but a minus sign written straight before a number stays on it ('-5 C' -> '-5'); a dash
+    between two numbers ('2-4 MM') is a range, not a sign. Used where a number is looked up in the facts, so '-5'
+    needs a fact that displays '-5' and cannot pass on a fact that displays '5'."""
+    return [t.replace(",", "").replace("−", "-")
+            for t in re.findall(r"(?<![\w.])[-−]?\d[\d,]*(?:\.\d+)?|(?<=[\w.])\d[\d,]*(?:\.\d+)?", text)]
+
+
 def resolve(film, voice=None, fps=24, wpm=165.0):
     """-> (resolved film, timeline). voice: {id: {"dur": s, "lead": s, "trail": s}} from the TTS step; lines without
     an entry get an estimate from their word count (drafts)."""
@@ -178,6 +186,8 @@ def resolve(film, voice=None, fps=24, wpm=165.0):
             sh["t"] = round(when(sh["t"]), 3)
         for fx in s.get("sfx", []):
             fx["t"] = round(when(fx["t"]), 3)
+        if isinstance(s.get("zoom_macro"), dict) and "t" in s["zoom_macro"]:
+            s["zoom_macro"]["t"] = [round(when(v), 3) for v in s["zoom_macro"]["t"]]
 
         # captions: one block at a time; a caption that carries a number appears when the number is spoken
         caps = []
@@ -192,8 +202,11 @@ def resolve(film, voice=None, fps=24, wpm=165.0):
                 hi_nums = [n for w, hi in parse(c["text"]) if hi for n in number_tokens(w)]
                 spoken = []
                 for num in hi_nums:
+                    ts = _measured_number(voice.get(v["id"]), num, t0)
                     f = _number_fraction(v, num)
-                    if f is not None:
+                    if ts is not None:
+                        spoken.append((num, ts))
+                    elif f is not None:
                         spoken.append((num, a + (b - a) * f))
                 j = items.index(c)
                 if j > 0 and "at" not in c:                  # a later part arrives with its number, or evenly spaced
@@ -244,6 +257,14 @@ def fill_caption_gaps(film, tl, duration):
 def _is_expr(text, marks):
     m = _EXPR.match(text.strip())
     return bool(m) and (m.group("base") == "end" or m.group("base") in marks)
+
+
+def _measured_number(info, num, t0):
+    """Scene time at which `num` starts in the measured words of a line (forced alignment), or None."""
+    for w, rel in (info or {}).get("aligned") or []:
+        if re.sub(r"[^\d.]", "", str(w)).strip(".") == num.replace(",", ""):
+            return t0 + float(rel)
+    return None
 
 
 def _number_fraction(line, num):

@@ -8,7 +8,7 @@ import re
 
 from . import preset
 from .captions import parse
-from .spec import number_tokens, spoken_text, words
+from .spec import number_tokens, signed_number_tokens, spoken_text, words
 
 FACT_TYPES = ("measured", "defined", "computed", "estimate", "chosen")
 _ALLOWED = {"pi": math.pi, "e": math.e, "sqrt": math.sqrt, "sin": math.sin, "cos": math.cos, "tan": math.tan,
@@ -168,16 +168,16 @@ def check_script(film, facts_doc=None):
     if facts_doc is not None:
         shown = set()
         for f in facts_doc.get("facts", []):
-            shown.update(str(d).replace(",", "") for d in f.get("display", []))
+            shown.update(str(d).replace(",", "").replace("−", "-") for d in f.get("display", []))
         for sid, v in lines:
             texts = [v["text"]] + [c["text"] for c in v.get("captions") or ([{"text": v["caption"]}] if v.get("caption") else [])]
             for t in texts:
-                for num in number_tokens(t):
+                for num in signed_number_tokens(t):
                     if num not in shown:
                         errs.append(f"{v['id']}: number {num} has no fact behind it (add it to a fact's display, with its source)")
         for s in film["scenes"]:
             for n in s.get("annotations", []):
-                for num in number_tokens(n.get("text", "")):
+                for num in signed_number_tokens(n.get("text", "")):
                     if num not in shown:
                         errs.append(f"scene {s['id']} annotation '{n['text']}': number {num} has no fact behind it")
                 if "value" in n and "fact" not in n:

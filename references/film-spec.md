@@ -90,7 +90,7 @@ Drawn inside the scene in the 8 px label face, amber by default, with a leader l
 |---|---|
 | `label` | `anchor`, `text`, `dx`, `dy` (text offset from the anchor at its start time), `size` 1 or 2 |
 | `counter` | like label, with `value` (an archetype value), `fmt` (Python format with `v`), `fact` (id or `"live"`) |
-| `dim` | `anchor`, `b` (second anchor), `text`: a dimension line with end ticks |
+| `dim` | `anchor`, `b` (second anchor), `text`: a dimension line with end ticks; `plate`: true puts a dark backing behind the text |
 | `ring` | `anchor`, `r`: a pulsing circle around a thing |
 | `arrow` | `anchor`, `dx`, `dy`: an arrow pointing at the anchor from that offset |
 | `tag` | `x`, `y`, `text`: fixed screen text |

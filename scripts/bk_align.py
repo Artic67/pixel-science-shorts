@@ -129,7 +129,7 @@ def main():
     out += ["| " + " | ".join(r) + " |" for r in first]
     (d / a.out).write_text("\n".join(out) + "\n", encoding="utf-8")
     (d / "build" / "aligned_words.json").write_text(json.dumps(
-        {"engine": f"faster-whisper {a.model}", "lines": {lid: {"t": lines[lid]["t"], "words": ws} for lid, ws in words.items()}},
+        {"engine": f"faster-whisper {a.model}", "lines": {lid: {"t": lines[lid]["t"], "dur": lines[lid]["dur"], "words": ws} for lid, ws in words.items()}},
         indent=1), encoding="utf-8")
     print(f"matched {matched}/{len(exp)} words; max number offset {worst:.2f} s; wrote {d / a.out}")
 

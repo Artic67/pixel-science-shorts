@@ -78,3 +78,38 @@ def test_script_gate_numbers_and_prose():
     assert checks.prose_problems("Fast, bright, and loud.")
     assert checks.prose_problems("An incredible journey.")
     assert checks.prose_problems("A pendulum swings once every 2 seconds.") == []
+
+
+def test_signed_numbers_need_a_signed_fact():
+    """'-5 C' is looked up as -5: a fact that displays only '5' does not back it, and a range '2-4' stays two numbers."""
+    from psl.spec import signed_number_tokens
+    assert signed_number_tokens("NEAR -5 C") == ["-5"]
+    assert signed_number_tokens("NEAR −15 C") == ["-15"]
+    assert signed_number_tokens("2-4 MM") == ["2", "4"]
+    assert signed_number_tokens("1,000 KM, 0.45 NM") == ["1000", "0.45"]
+
+
+def test_caption_numbers_follow_measured_words(tmp_path):
+    """A character-count estimate put '0.45' at 78% of 'Zoom in ... about 0.45 nm apart.' while the voice said it at
+    about 51%: with build/aligned_words.json the caption lands on the measured word; a line whose audio changed
+    (another duration) keeps the estimate."""
+    import json
+    import pytest
+    import psci
+    from psl import spec
+    line = {"id": "v1", "text": "Zoom in, and its ice sits in hexagons about 0.45 nm apart.", "caption": "HEXAGONS *0.45 NM* APART"}
+    film = {"format": spec.FORMAT, "title": "T?", "slug": "t", "seed": 1, "audio": {"mood": "wonder"},
+            "scenes": [{"id": "s1", "archetype": "bk_snowflake", "params": {"mode": "zoom"}, "voice": [line]}]}
+    reg = {"v1": {"dur": 5.0, "lead": 0.0, "trail": 0.0}}
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build" / "aligned_words.json").write_text(json.dumps(
+        {"lines": {"v1": {"t": 0.2, "dur": 5.0, "words": [["about", 2.2, 2.6, "matched"], ["0.45", 2.75, 3.3, "matched"]]}}}))
+    _, est = spec.resolve(film, reg)
+    _, meas = spec.resolve(film, psci.with_alignment(reg, tmp_path))
+    assert est["cues"][0]["spoken_t"] == pytest.approx(0.2 + 5.0 * line["text"].index("0.45") / len(line["text"]), abs=0.01)
+    assert meas["cues"][0]["spoken_t"] == pytest.approx(2.75)
+    assert meas["captions"][0]["t"] == pytest.approx(2.75 - 0.4, abs=0.01)
+    changed = {"v1": {"dur": 5.3, "lead": 0.0, "trail": 0.0}}
+    _, stale = spec.resolve(film, psci.with_alignment(changed, tmp_path))
+    assert "aligned" not in psci.with_alignment(changed, tmp_path)["v1"]
+    assert stale["cues"][0]["spoken_t"] != pytest.approx(2.75)

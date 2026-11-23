@@ -873,7 +873,7 @@ def g44_floor(clip):
 
 # ------------------------------------------------------------------ G45 caption length against the scale bar
 LEN_UNITS = {"KM": 1e3, "KILOMETRES": 1e3, "M": 1.0, "METRES": 1.0, "CM": 1e-2, "CENTIMETRES": 1e-2, "MM": 1e-3,
-             "MILLIMETRES": 1e-3}
+             "MILLIMETRES": 1e-3, "NM": 1e-9, "NANOMETRES": 1e-9}
 _LEN_RE = None
 
 

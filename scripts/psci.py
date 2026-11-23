@@ -149,6 +149,27 @@ def voice_lines(film):
     return [v for s in film["scenes"] for v in s.get("voice", [])]
 
 
+def with_alignment(reg, d):
+    """Voice registry plus measured word times (build/aligned_words.json from scripts/bk_align.py) for every line whose
+    audio is the one that was measured (same duration). Word times are stored relative to the line start, so captions
+    that carry a number are placed on the measured word instead of a character-count estimate."""
+    import json as _json
+    path = Path(d) / "build" / "aligned_words.json"
+    if not reg or not path.exists():
+        return reg
+    try:
+        lines = _json.loads(path.read_text(encoding="utf-8")).get("lines", {})
+    except ValueError:
+        return reg
+    out = {}
+    for lid, info in reg.items():
+        al = lines.get(lid)
+        if al and "dur" in al and abs(float(al["dur"]) - float(info["dur"])) < 0.005:
+            info = dict(info, aligned=[(w[0], round(float(w[1]) - float(al["t"]), 4)) for w in al["words"]])
+        out[lid] = info
+    return out
+
+
 def fit_length(film, reg, d, engine, log):
     """Resolve the timeline and bring it into the length window: speed the voice up a little when the film runs
     long, open the gaps between lines when it runs short. -> (resolved film, timeline, notes)."""
@@ -158,6 +179,7 @@ def fit_length(film, reg, d, engine, log):
     lim = preset()["duration_s"]
     notes = []
     work = copy.deepcopy(film)
+    reg = with_alignment(reg, d)
     res, tl = spec.resolve(work, reg)
     locked = bool((film.get("audio") or {}).get("tempo_lock", True))   # default: never speed the voice up; "tempo_lock": false allows it
     if locked and tl["duration"] > lim["max"]:
