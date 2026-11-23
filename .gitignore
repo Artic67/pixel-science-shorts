@@ -11,10 +11,12 @@ stills/
 *.wav
 *.npz
 build/
+out/
 !examples/**/film.json
 
 # keys and personal files
 keys.env
+.env
 *.env
 .pixelsci/
 
@@ -22,3 +24,9 @@ keys.env
 refs/
 refs/bsl/
 *.webp
+
+# scratch and probe output
+scratch/
+probes/
+probe_out/
+tmp/
