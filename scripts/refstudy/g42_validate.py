@@ -1,6 +1,6 @@
 """Validate G42 on the cloud-weight pre-revision draft and the final cut (phase 4).
 
-Usage: python g42_validate.py --film E:/ClaudeVideo/films/cloud-weight --out g42_validation.json
+Usage: python g42_validate.py --film films/cloud-weight --out g42_validation.json
 
 The draft's film.json is gone (film folders are not in git). Its evidence is rebuilt from what survives:
 - s5 (person and cube): size records from the draft-era cache entry s5-9f241e07528125 (rendered before the draft at

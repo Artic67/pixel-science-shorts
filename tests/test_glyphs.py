@@ -79,12 +79,12 @@ def test_digits_tabular_and_in_cap_rows():
         assert r.min() == 0 and r.max() == BASE, f"digit {d} rows {r.min()}..{r.max()}"
 
 
-def test_glyph_crop_saved():
-    """Render '1.7%' at caption size, upscale 4x nearest neighbour, save for a look (path from env or the film)."""
+def test_glyph_crop_saved(tmp_path):
+    """Render '1.7%' at caption size, upscale 4x nearest neighbour, save for a look (PSCI_GLYPH_OUT or a temp folder)."""
     m = _mask(FNT, "1.7%", CFG)
     img = np.where(np.pad(m, 4)[..., None], np.array([255, 191, 64], np.uint8), np.array([20, 24, 40], np.uint8))
     img = np.repeat(np.repeat(img, 4, 0), 4, 1)
-    out = Path(os.environ.get("PSCI_GLYPH_OUT", r"E:\ClaudeVideo\films\taipei101-damper\review_fix3\glyph_1.7pct.png"))
+    out = Path(os.environ.get("PSCI_GLYPH_OUT", str(tmp_path / "glyph_1.7pct.png")))
     if not out.parent.parent.exists():
         return
     out.parent.mkdir(parents=True, exist_ok=True)
