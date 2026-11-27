@@ -156,16 +156,17 @@ def _foil(cv, x, y, r=9):
 
 def _spoon(cv, x, y, ang=0.0):
     c, s = math.cos(ang), math.sin(ang)
-    cv.line([(x - c * 14, y - s * 14), (x + c * 6, y + s * 6)], "grey3", 2)
-    cv.ellipse(int(x + c * 11), int(y + s * 11), 6, 4, "grey4", outline="grey1")
+    cv.line([(x - c * 32, y - s * 32), (x + c * 12, y + s * 12)], "grey3", 3)
+    cv.line([(x - c * 32, y - s * 32 - 1), (x + c * 12, y + s * 12 - 1)], "white", 1)
+    cv.ellipse(int(x + c * 22), int(y + s * 22), 10, 6, "grey4", outline="grey1")
 
 
 def _key(cv, x, y):
-    cv.ellipse(x - 8, y, 5, 5, "gold", outline="ochre")
-    cv.ellipse(x - 8, y, 2, 2, "tan")
-    cv.rect(x - 3, y - 1, 14, 3, "gold")
-    cv.rect(x + 6, y + 2, 2, 3, "ochre")
-    cv.rect(x + 9, y + 2, 2, 2, "ochre")
+    cv.ellipse(x - 12, y, 8, 8, "gold", outline="ochre")
+    cv.ellipse(x - 12, y, 3, 3, "tan")
+    cv.rect(x - 4, y - 2, 22, 4, "gold")
+    cv.rect(x + 10, y + 2, 3, 4, "ochre")
+    cv.rect(x + 15, y + 2, 3, 3, "ochre")
 
 
 def _can(cv, x, y, kind, ang=0.0):
@@ -675,12 +676,30 @@ def _conveyor(sc):
         if kind == "steel":
             return True
         return rule_all and t_jam is not None and tm >= t_jam
-    order = [p for p in plan if grabbed(p[1], p[3]["mag"]) and t_jam is not None and p[3]["mag"] >= t_jam]
-    for j, p in enumerate(sorted(order, key=lambda p: p[3]["mag"])):
-        jam_slots[p[0]] = j
+    sweep = {}
+    if rule_all and t_jam is not None:
+        for k, kind, x0, tm in plan:
+            xj = x0 + belt_s(t_jam)
+            done = tm["mag"] is not None and tm["mag"] < t_jam and kind == "steel"
+            if 0 <= xj < ROT_X - 4 and not done and xj > 84:
+                sweep[k] = (t_jam + 0.1 + (xj - 80) / 170.0, xj)
+            elif 0 <= xj <= 84 and not done:
+                sweep[k] = (t_jam + 0.1 + (80 - xj) / 170.0, xj)
+    order = [(sweep[p[0]][0], p[0]) for p in plan if p[0] in sweep]
+    order += [(p[3]["mag"], p[0]) for p in plan if p[0] not in sweep and grabbed(p[1], p[3]["mag"])
+              and t_jam is not None and p[3]["mag"] >= t_jam]
+    for j, (_, k) in enumerate(sorted(order)):
+        jam_slots[k] = j
 
     def can_state(k, kind, x0, tm, t):
         x = x0 + belt_s(t)
+        if k in sweep and t >= sweep[k][0]:                  # yanked off the belt onto the pile
+            ts, xs_ = sweep[k]
+            a = min(1.0, (t - ts) / 0.25)
+            j = jam_slots[k]
+            tx, ty = 44 + (j % 7) * 16, 300 + (j // 7) * 20
+            rat = math.sin(t * 31 + j * 1.7) * 1.2 if a >= 1 else 0.0
+            return xs_ + (tx - xs_) * a + rat, BELT_Y + (ty - BELT_Y) * a, 0.0, True
         if grabbed(kind, tm["mag"]) and t >= tm["mag"]:
             a = min(1.0, (t - tm["mag"]) / 0.2)
             if k in jam_slots:                                # clings and piles up under the magnet
@@ -821,6 +840,17 @@ def _conveyor(sc):
     sc.particles("grit", (0, 200, 270, 220), 30, vel=(4, -1), life=6, colors=("grey4", "gold"), sway=(2, 0.4), depth=0.9, twinkle=0.3)
     sc.anchor("overhead", (96, 280))
     sc.anchor("rotor", (ROT_X, BELT_Y))
+
+    def alu_can(t):
+        best = None
+        for k, kind, x0, tm in plan:
+            if kind != "alu":
+                continue
+            x, y, ang, vis = can_state(k, kind, x0, tm, t)
+            if vis and y == BELT_Y and 110 < x < ROT_X - 6 and (best is None or x > best[0]):
+                best = (x, y - 14)
+        return best or (ROT_X - 20, BELT_Y - 14)
+    sc.anchor("alu_can", alu_can)
     sc.anchor("jam", (96, 320))
     sc.anchor("subject", (130, 350))
     sc.subject(lambda t: (20, 266, 260, 440),
@@ -928,9 +958,9 @@ def _mri(sc):
                 ce = max(0.0, c - k * 0.03) ** 2
                 px_, py_ = x0 + (CX - 6 - x0) * ce, y0 + (CY + 10 - y0) * ce - math.sin(math.pi * ce) * 20
                 cv.rect(int(px_) - 1, int(py_) - 1, 3, 2, "gold" if k < 3 else "grey3")
-        cv.frame(int(x) - 9, int(y) - 4, 19, 9, "ink")
-        cv.frame(int(x) - 8, int(y) - 3, 17, 7, "white")
-        cv.frame(int(x) - 5, int(y) - 1, 10, 3, "white")
+        cv.frame(int(x) - 6, int(y) - 3, 12, 7, "ink")
+        cv.frame(int(x) - 5, int(y) - 2, 10, 5, "white")
+        cv.rect(int(x) - 2, int(y), 5, 1, "white")
     def field(cv, t):
         for k in range(4):
             a0 = math.degrees(t * 1.8) + k * 90
@@ -1052,6 +1082,17 @@ def _tubes(sc):
         yg = TOP + 8 + ghost(t) * ppm * (H - 16) / H
         cv.frame(XL - 8, int(yg) - 7, 16, 14, "white")
         cv.frame(XL - 7, int(yg) - 6, 14, 12, "white")
+        gx0, gy0 = 14, 412                                   # free-fall readout, white like the ghost
+        cv.rect(gx0 - 3, gy0 - 3, 44, 20, "soot")
+        cv.frame(gx0 - 3, gy0 - 3, 44, 20, "white")
+        xx = gx0
+        for ch in f"{min(tff, c):.2f}":
+            if ch == ".":
+                cv.rect(xx, gy0 + 11, 2, 2, "white")
+                xx += 4
+            else:
+                _seg_digit(cv, ch, xx, gy0, 7, 14, "white", "slate1")
+                xx += 10
         # right: clamps to the wall almost at once
         a = min(1.0, c / 0.12)
         wob = math.sin(c * 30) * 2 * math.exp(-c * 4) if c > 0.12 else 0.0
@@ -1100,6 +1141,7 @@ def _tubes(sc):
     sc.anchor("magnet_r", (XR + 2, TOP + 12))
     sc.anchor("ghost", lambda t: (XL, TOP + 8 + ghost(t) * ppm * (H - 16) / H))
     sc.anchor("watch", (137, 300))
+    sc.anchor("ff_readout", (36, 410))
     sc.anchor("dim_mid", (58, TOP + H / 2))
     sc.anchor("dim_top", (58, TOP))
     sc.anchor("dim_bottom", (58, TOP + H))
