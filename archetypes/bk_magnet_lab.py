@@ -339,6 +339,8 @@ def _table(sc):
             _can(cv, int(x), int(y), "alu")
 
     def objects(cv, t):
+        m = float(P("magnet", t))
+        props.dither_shadow(cv, 135, TABLE_Y + 4, int(30 + 30 * m), int(4 + 3 * m), color="ochre")
         for n, x, y, att in objs:                          # shadows first
             px_, py_, _ = pos(n, x, y, t)
             lift = max(0.0, y - py_)
@@ -377,8 +379,8 @@ def _table(sc):
                  twinkle=0.5, gate=lambda t: 1.0 if any(tj is not None and 0 <= t - tj < 0.6 for tj in jump.values()) else 0.0)
 
     def fore(cv, t):
-        cv.rect(-48, 150, 64, 330, "slate1")                      # lamp post at the left edge
-        cv.rect(10, 150, 4, 330, "slate3")
+        cv.rect(-48, 150, 70, 330, "slate1")                      # lamp post at the left edge
+        cv.rect(16, 150, 4, 330, "slate3")
         cv.rect(-48, 300, 64, 6, "slate2")
         cv.poly([(-48, 150), (16, 136), (28, 172), (-40, 180)], "green1")
         cv.poly([(-40, 180), (28, 172), (26, 176), (-38, 184)], "green0")
@@ -999,7 +1001,8 @@ def _tubes(sc):
                 cv.ellipse(XL, int(yl + off), 15 + int(ph * 3), 4, None, outline="orange" if ph < 0.6 else "gold")
         magnet(cv, XL, yl)
         yg = TOP + 8 + ghost(t) * ppm * (H - 16) / H
-        cv.frame(XL - 7, int(yg) - 6, 14, 12, "cream1")
+        cv.frame(XL - 8, int(yg) - 7, 16, 14, "white")
+        cv.frame(XL - 7, int(yg) - 6, 14, 12, "white")
         # right: clamps to the wall almost at once
         a = min(1.0, c / 0.12)
         wob = math.sin(c * 30) * 2 * math.exp(-c * 4) if c > 0.12 else 0.0
@@ -1007,9 +1010,9 @@ def _tubes(sc):
         if c > 0.1:
             cv.rect(XR + 5, TOP + 3, 2, 14, "gold")
         # scale bar for the tube length
-        cv.rect(113, TOP, 2, H, "slate1")
-        cv.rect(108, TOP, 12, 2, "slate1")
-        cv.rect(108, TOP + H - 2, 12, 2, "slate1")
+        cv.rect(57, TOP, 2, H, "slate1")
+        cv.rect(52, TOP, 12, 2, "slate1")
+        cv.rect(52, TOP + H - 2, 12, 2, "slate1")
         # stopwatch between the tubes
         wx, wy = 137, 300
         cv.rect(wx - 1, wy - 40, 2, 10, "slate1")                 # hook on the pegboard
@@ -1029,6 +1032,13 @@ def _tubes(sc):
             else:
                 _seg_digit(cv, ch, x0, wy - 9, 9, 18, "red", "cream0")
                 x0 += 12
+        # wall plaques: the left tube is today, the right tube is the model
+        for txt, y0, side in (("TODAY", TOP + 6, -1), ("MODEL", TOP + 34, 1)):
+            cv.rect(105, y0, 64, 22, "soot")
+            tip = 98 if side < 0 else 176
+            base = 105 if side < 0 else 168
+            cv.poly([(tip, y0 + 11), (base, y0 + 4), (base, y0 + 18)], "soot")
+            cv.text(txt, 137, y0 + 6, color="gold", outline="soot", align="center", scale=2)
     sc.layer("tubes", scene, depth=1.0, static=False)
     sc.kind("aluminum tube", "magnet", "eddy ring", "ghost marker", "stopwatch", "clamp stand", "bench")
     sc.secondary("magnet sinks", "eddy rings pulse", "right magnet wobbles")
@@ -1041,9 +1051,9 @@ def _tubes(sc):
     sc.anchor("magnet_r", (XR + 2, TOP + 12))
     sc.anchor("ghost", lambda t: (XL, TOP + 8 + ghost(t) * ppm * (H - 16) / H))
     sc.anchor("watch", (137, 300))
-    sc.anchor("dim_mid", (114, TOP + H / 2))
-    sc.anchor("dim_top", (114, TOP))
-    sc.anchor("dim_bottom", (114, TOP + H))
+    sc.anchor("dim_mid", (58, TOP + H / 2))
+    sc.anchor("dim_top", (58, TOP))
+    sc.anchor("dim_bottom", (58, TOP + H))
     sc.light((137, 300), 30, "cream1", 0.35)
     sc.anchor("subject", (137, TOP + H / 2))
     def sbox(t):
