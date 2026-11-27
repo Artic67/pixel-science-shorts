@@ -42,6 +42,7 @@ PARAMS = {
     "tube_m": (1.524, "tubes: tube length in metres (fact f12)"),
     "fall_s": (6.0, "tubes: fall time through the aluminum tube in seconds (fact f13)"),
     "g": (9.80665, "tubes: gravity for the free-fall ghost (fact f15)"),
+    "focus": (0.0, "tubes: 0 the subject is both tubes, 1 the lower tubes and the stopwatch, kept clear of the caption by the camera (animatable)"),
     "lamp": (0.8, "warm lamp strength (animatable)"),
 }
 CAMERAS = {
@@ -169,12 +170,12 @@ def _key(cv, x, y):
 
 def _can(cv, x, y, kind, ang=0.0):
     """Upright can, (x, y) its base centre. kind steel (ribbed grey) or alu (silver with a band)."""
-    w, h = 12, 18
+    w, h = 16, 24
     if abs(ang) > 0.01:                                   # lying or tumbling: draw as a short tilted capsule
         c, s = math.cos(ang), math.sin(ang)
         a = (x - s * 0 - c * 0, y - h / 2)
         p = [(a[0] - c * 8, a[1] - s * 8), (a[0] + c * 8, a[1] + s * 8)]
-        cv.line(p, "grey1" if kind == "steel" else "grey4", 10)
+        cv.line(p, "grey1" if kind == "steel" else "grey4", 14)
         cv.line(p, "slate3" if kind == "steel" else "teal", 3)
         return
     body, lit, dark = (("grey1", "grey3", "slate2") if kind == "steel" else ("grey4", "white", "grey1"))
@@ -198,6 +199,11 @@ def _room(sc, wall_top=96, floor_y=300, window=True):
         cv.rect(-48, -48, cv.w, floor_y + 48, "blue1")
         cv.rect(-48, -48, cv.w, wall_top + 48, "blue0")
         cv.rect(-48, wall_top, cv.w, 2, "grey3")
+        props.noise_tex(cv, -48, wall_top + 2, cv.w, floor_y - wall_top - 20, ("blue0",), 12, scale=3, thresholds=(0.76,))
+        for x in range(-48, 320, 36):
+            for y in range(wall_top + 12, floor_y - 20, 40):
+                cv.px(x + 3, y, "grey3")
+                cv.px(x - 3, y, "grey3")
         for x in range(-48, 320, 36):
             cv.rect(x, wall_top, 1, floor_y - wall_top, "blue0")
         cv.rect(-48, floor_y - 18, cv.w, 3, "grey1")
@@ -255,6 +261,10 @@ def _table(sc):
             off = (k * 37) % 70
             for x in range(-48 + off, 320, 70):
                 cv.rect(x, y + 1, 1, 8, "ochre")
+        r = sc.rng("grain")
+        for _ in range(320):
+            gx_, gy_ = int(r.integers(-40, 310)), int(r.integers(332, 464))
+            cv.rect(gx_, gy_, int(r.integers(4, 12)), 1, "brown" if r.random() < 0.4 else "ochre")
         cv.rect(-48, 466, cv.w, 3, "brown")
         cv.rect(-48, 469, cv.w, 60, "umber")
         # desk lamp at the left edge
@@ -263,7 +273,7 @@ def _table(sc):
         cv.rect(-34, 334, 30, 6, "slate1")
     sc.layer("table", table, depth=1.0)
     sc.kind("table plank", "desk lamp")
-    sc.light((-6, 194), 36, "gold", 0.6, flicker=0.03, gate=lambda t: P("lamp", t))
+    sc.light((0, 184), 30, "gold", 0.6, flicker=0.03, depth=1.3, gate=lambda t: P("lamp", t))
     sc.light((135, TABLE_Y), 110, "gold", 0.35, squash=0.35, gate=lambda t: P("lamp", t))
 
     rule = P("rule")
@@ -296,7 +306,7 @@ def _table(sc):
                 return x + math.sin(t * 70 + x) * 1.0, y, 0.0
             return x, y, 0.0
         sx, sy = slots[n]
-        tx, ty = 135 + sx, mag_y(t) + sy
+        tx, ty = 135 + math.sin(t * 1.6) * 4.0 + sx, mag_y(t) + sy
         a = min(1.0, (t - tj) / 0.22)
         a = a * a
         px_, py_ = x + (tx - x) * a, y + (ty - y) * a - math.sin(math.pi * a) * 10
@@ -309,7 +319,7 @@ def _table(sc):
                 bounce = max(0.0, 1 - (t - t_rel - 0.35) / 0.3)
                 py_ = y - abs(math.sin((t - t_rel) * 18)) * 4 * bounce
             return px_, py_, 0.0
-        sway = math.sin((t - tj) * 9 + x) * 2.0 * math.exp(-(t - tj) * 1.5)
+        sway = math.sin((t - tj) * 9 + x) * 2.0 * math.exp(-(t - tj) * 1.5) + math.sin(t * 3.2 + x) * 3.0
         return px_ + sway, py_, 1.0 if a >= 1 else 0.0
 
     def draw_obj(cv, n, x, y, stuck):
@@ -341,21 +351,21 @@ def _table(sc):
 
     def field(cv, t):
         m = float(P("magnet", t))
-        if m < 0.2:
+        if m < 0.05:
             return
         y = mag_y(t)
-        for k in range(3):
+        for k in range(4):
             ph = (t * 0.8 + k / 3) % 1.0
-            r = 30 + 26 * k
+            r = 28 + 22 * k
             for a in range(200, 341, 10):
                 if (a // 10 + int(ph * 6)) % 3 == 0:
                     ang = math.radians(a)
-                    cv.px(int(135 + math.cos(ang) * (r + 14)), int(y + 2 - math.sin(ang) * r * 0.55), "sky")
+                    cv.rect(int(135 + math.cos(ang) * (r + 14)), int(y + 2 - math.sin(ang) * r * 0.55), 3, 3, "sky")
     sc.layer("field", field, depth=1.0, static=False)
 
     def magnet(cv, t):
         y = mag_y(t)
-        swing = math.sin(t * 1.3) * 1.5
+        swing = math.sin(t * 1.6) * 4.0
         _horseshoe(cv, int(135 + swing), int(y))
     sc.layer("magnet", magnet, depth=1.0, static=False)
     sc.kind("horseshoe magnet", "copper coin", "silver coin", "foil ball", "steel nail", "field dots")
@@ -366,7 +376,21 @@ def _table(sc):
     sc.particles("snap", (60, 250, 150, 60), 14, vel=(0, -10), life=1.2, colors=("white", "gold"), sway=(4, 1.5), depth=1.0,
                  twinkle=0.5, gate=lambda t: 1.0 if any(tj is not None and 0 <= t - tj < 0.6 for tj in jump.values()) else 0.0)
 
-    sc.anchor("magnet", lambda t: (135, mag_y(t) - 40))
+    def fore(cv, t):
+        cv.rect(-48, 150, 64, 330, "slate1")                      # lamp post at the left edge
+        cv.rect(10, 150, 4, 330, "slate3")
+        cv.rect(-48, 300, 64, 6, "slate2")
+        cv.poly([(-48, 150), (16, 136), (28, 172), (-40, 180)], "green1")
+        cv.poly([(-40, 180), (28, 172), (26, 176), (-38, 184)], "green0")
+        cv.rect(-6, 178, 12, 6, "gold")
+        x, y = 246, 478                                          # mug at the right edge
+        cv.rect(x - 22, y - 44, 44, 44, "teal")
+        cv.rect(x - 22, y - 44, 4, 44, "sky")
+        cv.rect(x - 22, y - 46, 44, 4, "cream0")
+        cv.ellipse(x - 26, y - 22, 7, 10, None, outline="teal")
+    sc.layer("foreground", fore, depth=1.3)
+    sc.kind("lamp post", "mug")
+    sc.anchor("magnet", lambda t: (135 + math.sin(t * 1.6) * 4.0, mag_y(t) - 40))
     for n, x, y, a in objs:
         sc.anchor(n, lambda t, n=n, x=x, y=y: pos(n, x, y, t)[:2])
     sc.anchor("subject", lambda t: (135, (mag_y(t) - 74 + TABLE_Y + 10) / 2))
@@ -393,7 +417,7 @@ def _lattice(sc):
     _room(sc, floor_y=480, window=False)
     share = float(P("nickel_share"))
     r = sc.rng("alloy")
-    gx, gy = 15, 10
+    gx, gy = 15, 20
     nick = np.zeros(gx * gy, bool)
     nick[r.choice(gx * gy, int(round(share * gx * gy)), replace=False)] = True
     nick = nick.reshape(gy, gx)
@@ -412,7 +436,7 @@ def _lattice(sc):
 
     def panel_box(t):
         sp = _sm(0, 1, float(P("split", t)))
-        top_h = int(170 * sp)
+        top_h = int(140 * sp)
         return top_h
 
     def scene(cv, t):
@@ -429,8 +453,8 @@ def _lattice(sc):
         if a <= 0:
             return
         # coin lattice (bottom, or full before the split)
-        y0 = 110 + th + (12 if th > 4 else 0)
-        h = 470 - y0
+        y0 = 110 + th + (36 if th > 4 else 0)
+        h = 420 - y0
         cv.rect(8, y0, 254, h, "cream0" if a > 0.5 else "grey3")
         cv.frame(8, y0, 254, h, "slate2")
         sp = 16.5
@@ -466,14 +490,21 @@ def _lattice(sc):
     sc.layer("lattice", scene, depth=1.0, static=False)
     sc.kind("coin", "copper atom", "nickel atom", "iron atom", "spin arrow", "domain", "panel frame")
     sc.secondary("nickel spins turn at random", "domain walls drift", "domains align")
-    sc.light((135, 470), 120, "gold", 0.25, gate=lambda t: P("lamp", t))
-    sc.light((135, 180), 90, "sky", 0.2)
+    sc.light((262, 108), 14, "gold", 0.4, gate=lambda t: P("lamp", t))
     _dust(sc, (0, 110, 270, 360))
     sc.anchor("coin", (135, 290))
     sc.anchor("iron_panel", lambda t: (135, 110 + panel_box(t) / 2))
     sc.anchor("coin_panel", lambda t: (135, (110 + panel_box(t) + 470) / 2))
+    sc.anchor("gap", (135, 268))
+    sc.anchor("below", (135, 436))
     sc.anchor("subject", (135, 290))
-    sc.subject(lambda t: (8, 110, 262, 470))
+
+    def parts(t):
+        th = panel_box(t)
+        if th <= 4:
+            return [(8, 110, 262, 420)]
+        return [(8, 110, 262, 110 + th), (8, 146 + th, 262, 420)]
+    sc.subject(lambda t: (8, 110, 262, 470), parts=parts)
     sc.inside("lattice", lambda t: (8, 110, 262, 470), (0, 100, 270, 480))
     sc.info["sim"] = "nickel atoms chosen as exactly nickel_share of the sites; domains from a seeded Voronoi map"
 
@@ -484,9 +515,9 @@ def _bars(sc):
     sc.lights(key="warm spot on the chart from the left", rim="cool window rim on the bar edges",
               practicals=["lamp over the iron bar"])
     _room(sc, floor_y=430)
-    base_y, dec = 388, 26.0
+    base_y, dec = 340, 22.0
     lf = float(P("log_floor"))
-    xs = {"fe": 82, "al": 160, "cu": 226}
+    xs = {"fe": 76, "al": 142, "cu": 202}
 
     def hpx(key, t):
         v = {"fe": float(P("log_fe")), "al": float(P("log_al")), "cu": float(P("log_cu"))}[key]
@@ -494,9 +525,15 @@ def _bars(sc):
         return (v - lf) * dec * max(0.0, min(1.0, float(g)))
 
     def board(cv, t):
-        cv.rect(14, 106, 246, 316, "cream1")
-        cv.frame(14, 106, 246, 316, "grey1")
+        cv.rect(14, 106, 246, 276, "cream1")
+        cv.frame(14, 106, 246, 276, "grey1")
+        for gx_ in range(40, 258, 8):
+            cv.rect(gx_, 112, 1, base_y - 112, "grey4")
+        for gy_ in range(base_y - 8, 112, -8):
+            cv.rect(36, gy_, 220, 1, "grey4")
         cv.rect(14, base_y + 2, 246, 32, "grey4")         # pushed-away zone
+        for gx_ in range(18, 258, 6):
+            cv.line([(gx_, base_y + 33), (gx_ + 6, base_y + 3)], "grey3")
         for k in range(0, 11):
             y = int(base_y - k * dec)
             if y < 112:
@@ -507,12 +544,29 @@ def _bars(sc):
         cv.rect(28, base_y, 228, 2, "slate1")
         cv.poly([(33, 108), (28, 118), (38, 118)], "slate2")
         # easel legs
-        cv.rect(30, 422, 4, 40, "umber")
-        cv.rect(236, 422, 4, 40, "umber")
+        cv.rect(30, 382, 4, 40, "umber")
+        cv.rect(236, 382, 4, 40, "umber")
+    def desk(cv, t):
+        cv.rect(-48, 412, cv.w, 118, "umber")                   # desk edge in front of the chart
+        cv.rect(-48, 412, cv.w, 3, "ochre")
+        for x in range(-40, 320, 23):
+            cv.rect(x, 420, 12, 1, "brown")
+            cv.rect(x + 8, 440, 10, 1, "brown")
+    sc.layer("desk", desk, depth=1.3)
+    sc.kind("desk edge")
     sc.layer("board", board, depth=1.0)
     sc.kind("chart board", "decade tick", "axis", "pushed zone", "easel")
 
     def bars(cv, t):
+        # the magnet every bar answers to, hanging over the chart, with its field crawling
+        mx, my = 186, 196
+        for k in range(3):
+            r = 24 + 16 * k
+            for a in range(200, 341, 12):
+                if (a // 12 + int(t * 5) + k) % 3 == 0:
+                    ang = math.radians(a)
+                    cv.rect(int(mx + math.cos(ang) * (r + 10)), int(my + 30 - math.sin(ang) * r * 0.7), 3, 3, "sky")
+        _horseshoe(cv, mx + int(math.sin(t * 1.4) * 2), my, w=84, h=56, arm=22)
         h = hpx("fe", t)
         if h > 0:
             x = xs["fe"]
@@ -525,6 +579,11 @@ def _bars(sc):
             cv.rect(x + 17, int(top), 3, int(h), "slate0")
             if 0 < float(P("grow_fe", t)) < 1:
                 cv.rect(x - 22, int(top) - 2, 44, 2, "gold")
+        if h > 8:
+            for k in range(int(h // 14) + 1):
+                yy = base_y - ((t * 46 + k * 14) % max(8.0, h))
+                cv.rect(x + 22, int(yy) - 5, 4, 8, "gold")
+                cv.rect(x - 26, int(yy) - 5, 4, 8, "gold")
         h = hpx("al", t)
         if h > 0:
             x = xs["al"]
@@ -543,15 +602,17 @@ def _bars(sc):
         for k in range(4):
             cv.ellipse(xs["cu"] - 30 + k * 3, base_y + 22, 4, 6, None, outline="rust")
     sc.layer("bars", bars, depth=1.0, static=False)
-    sc.kind("iron bar", "aluminum bar", "copper bar", "nail", "foil", "wire coil")
+    sc.kind("iron bar", "aluminum bar", "copper bar", "nail", "foil", "wire coil", "horseshoe magnet")
     sc.secondary("bars grow", "growth tip glows")
     _dust(sc, (0, 120, 270, 260))
     sc.anchor("fe_top", lambda t: (xs["fe"], base_y - hpx("fe", t)))
+    sc.anchor("fe_mid", lambda t: (xs["fe"] + 30, base_y - hpx("fe", t) / 2))
     sc.anchor("al_top", lambda t: (xs["al"], base_y - hpx("al", t)))
     sc.anchor("cu_end", lambda t: (xs["cu"], base_y + 2 + hpx("cu", t)))
     sc.anchor("base", (135, base_y))
+    sc.anchor("lowboard", (139, 300))
     sc.anchor("subject", lambda t: (135, base_y - max(40, hpx("fe", t)) / 2))
-    sc.subject(lambda t: (14, 106, 260, 422),
+    sc.subject(lambda t: (14, 106, 260, 382),
                parts=lambda t: [(xs["fe"] - 20, base_y - max(6, hpx("fe", t)), xs["fe"] + 20, base_y),
                                 (xs["al"] - 20, base_y - max(6, hpx("al", t)), xs["al"] + 20, base_y),
                                 (xs["cu"] - 20, base_y, xs["cu"] + 20, base_y + 4 + hpx("cu", t))])
@@ -559,7 +620,7 @@ def _bars(sc):
         tk = _cross(sc, "grow_" + k, 0.05)
         if tk:
             sc.event(tk, f"{k} bar grows")
-    sc.inside("iron bar", lambda t: (xs["fe"] - 20, base_y - hpx("fe", t), xs["fe"] + 20, base_y), (14, 106, 260, 422))
+    sc.inside("iron bar", lambda t: (xs["fe"] - 20, base_y - hpx("fe", t), xs["fe"] + 20, base_y), (14, 106, 260, 382))
     sc.info["sim"] = "bar heights are (log10 value - log_floor) decades x 26 px"
 
 
@@ -582,7 +643,7 @@ def _conveyor(sc):
     cans = []
     for k in range(-14, 22):
         kind = "steel" if pattern[k % len(pattern)] == "s" else "alu"
-        cans.append((k, kind, -40.0 - k * 26.0))           # start offset along the belt at t = 0
+        cans.append((k, kind, -40.0 - k * 32.0))           # start offset along the belt at t = 0
 
     def times_for(x0):
         """When a can with start x0 reaches the magnet line and the rotor (by belt travel)."""
@@ -614,8 +675,9 @@ def _conveyor(sc):
             a = min(1.0, (t - tm["mag"]) / 0.2)
             if k in jam_slots:                                # clings and piles up under the magnet
                 j = jam_slots[k]
-                tx, ty = 56 + (j % 6) * 15, 300 + (j // 6) * 16
-                return 80 + (tx - 80) * a, BELT_Y + (ty - BELT_Y) * a, 0.0, True
+                tx, ty = 46 + (j % 6) * 18, 316 + (j // 6) * 22
+                rat = math.sin(t * 31 + j * 1.7) * 1.2 if a >= 1 else 0.0
+                return 80 + (tx - 80) * a + rat, BELT_Y + (ty - BELT_Y) * a, 0.0, True
             if a < 1:
                 return 80.0, BELT_Y - (BELT_Y - 300) * a, 0.0, True
             u = (t - tm["mag"] - 0.2) * 40.0                 # carried right under the overhead belt
@@ -629,16 +691,24 @@ def _conveyor(sc):
                 return ROT_X + 70 * u, BELT_Y - 70 * u + 160 * u * u, u * 7, u < 0.7
             u = t - tm["rot"]
             return ROT_X + 6, BELT_Y + 140 * u * u, 0.0, u < 0.5
-        return x, float(BELT_Y), 0.0, -30 < x < 300
+        jig = math.sin(t * 25 + k) * 0.8 if (t_jam is not None and t > t_jam + 1.0) else 0.0
+        return x + jig, float(BELT_Y), 0.0, -30 < x < 300
 
     def hall(cv, t):
         cv.rect(-48, -48, cv.w, 490, "blue0")
         cv.rect(-48, -48, cv.w, 150, "slate2")
-        cv.rect(-48, 300, cv.w, 140, "grey1")
-        cv.rect(-48, 300, cv.w, 2, "grey2")
+        cv.bricks(-48, 196, cv.w, 104, 16, 8, ("blue0", "slate3"), "slate2", sc.rng("bricks"))
+        cv.rect(-48, 300, cv.w, 140, "grey3")
+        cv.rect(-48, 300, cv.w, 2, "grey4")
+        props.noise_tex(cv, -48, 302, cv.w, 138, ("grey2",), 9, scale=7, thresholds=(0.66,))
+        for x in range(-40, 320, 50):
+            cv.rect(x, 330, 30, 40, "slate1")
+            cv.rect(x + 2, 332, 26, 2, "slate3")
+            cv.rect(x + 12, 344, 6, 6, "ochre")
         for x in range(-40, 320, 64):
             cv.rect(x, 110, 48, 40, "slate3")
-            cv.vgrad(x + 3, 113, 42, 34, [(0, "blue1"), (1, "grey4")])
+            cv.rect(x + 3, 113, 42, 34, "slate3")
+            cv.rect(x + 3, 113, 42, 2, "blue0")
             cv.rect(x + 23, 113, 2, 34, "slate3")
         for x in range(-48, 320, 32):
             cv.line([(x, 160), (x + 32, 186)], "slate3")
@@ -674,7 +744,7 @@ def _conveyor(sc):
         cv.rect(150, 360, 4, 44, "slate1")
         # main belt
         off = belt_s(t) % 12
-        cv.rect(-48, BELT_Y, ROT_X + 48, 8, "soot")
+        cv.rect(-48, BELT_Y, ROT_X + 48, 8, "slate1")
         for x in np.arange(-48 + off, ROT_X, 12):
             cv.rect(int(x), BELT_Y, 1, 3, "slate3")
         cv.rect(-48, BELT_Y, ROT_X + 48, 1, "grey1")
@@ -712,7 +782,9 @@ def _conveyor(sc):
     sc.anchor("rotor", (ROT_X, BELT_Y))
     sc.anchor("jam", (96, 320))
     sc.anchor("subject", (130, 350))
-    sc.subject(lambda t: (20, 266, 260, 440))
+    sc.subject(lambda t: (20, 266, 260, 440),
+               parts=lambda t: [(MAG_X[0] - 8, 266, MAG_X[1] + 8, 292), (-20, BELT_Y - 26, ROT_X + 14, BELT_Y + 20),
+                                (40, 296, 150, 360)])
     if t_jam is not None:
         sc.event(t_jam, "magnet grabs every can")
     for k, kind, x0, tm in plan:
@@ -729,13 +801,24 @@ def _mri(sc):
     CX, CY, BR = 150, 262, 40
 
     def room(cv, t):
-        cv.vgrad(-48, -48, cv.w, 400, [(0, "blue1"), (0.6, "grey4"), (1, "grey3")])
+        cv.rect(-48, -48, cv.w, 152, "blue0")
+        cv.rect(-48, 104, cv.w, 240, "blue1")
+        cv.rect(-48, 104, cv.w, 3, "grey3")
+        props.noise_tex(cv, -48, 108, cv.w, 230, ("grey4",), 21, scale=3, thresholds=(0.74,))
         for x in range(-48, 320, 40):
-            cv.rect(x, 104, 1, 236, "grey3")
+            cv.rect(x, 108, 1, 232, "blue0")
         cv.rect(-30, 140, 70, 60, "slate2")                   # control window, warm
         cv.vgrad(-26, 144, 62, 52, [(0, "gold"), (1, "orange")])
         cv.rect(4, 144, 2, 52, "slate2")
         perspective_floor(cv, 338, 530, 150, 26, ("cream0", "grey3"), "grey4", cam_h=70.0)
+        cv.rect(198, 230, 46, 110, "grey3")                   # cabinet
+        cv.rect(198, 230, 46, 3, "white")
+        cv.rect(220, 236, 2, 100, "grey1")
+        cv.rect(214, 280, 4, 10, "slate2")
+        cv.rect(224, 280, 4, 10, "slate2")
+        cv.poly([(221, 150), (236, 176), (206, 176)], "gold", outline="slate1")   # generic warning sign
+        cv.rect(220, 158, 2, 10, "slate1")
+        cv.rect(220, 170, 2, 2, "slate1")
         for x in (40, 230):
             cv.rect(x - 22, 104, 44, 6, "white")
     sc.layer("room", room, depth=0.8)
@@ -743,7 +826,18 @@ def _mri(sc):
     def scanner(cv, t):
         cv.rect(CX - 82, CY - 86, 164, 172, "grey4")
         cv.rect(CX - 82, CY - 86, 164, 4, "white")
+        props.noise_tex(cv, CX - 80, CY - 82, 152, 166, ("grey3",), 33, scale=3, thresholds=(0.82,))
+        for yy in range(CY - 40, CY + 86, 12):
+            cv.rect(CX - 82, yy, 164, 1, "grey3")
+        for xx in range(CX - 78, CX + 78, 10):
+            cv.rect(xx, CY + 70, 6, 2, "grey2")
         cv.rect(CX + 74, CY - 86, 8, 172, "grey2")
+        for k in range(5):
+            cv.rect(CX - 74, CY - 76 + k * 6, 30, 2, "grey3")
+            cv.rect(CX + 40, CY - 76 + k * 6, 30, 2, "grey3")
+        cv.rect(CX - 82, CY + 60, 164, 3, "grey3")
+        cv.rect(CX - 60, CY + 66, 14, 8, "sky")
+        cv.rect(CX - 42, CY + 66, 14, 8, "green2")
         cv.ellipse(CX, CY, BR + 10, BR + 10, "grey2")
         cv.ellipse(CX, CY, BR, BR, "navy")
         cv.ellipse(CX, CY, BR - 6, BR - 6, "indigo")
@@ -752,6 +846,9 @@ def _mri(sc):
         cv.poly([(CX - 20, CY + 18), (CX + 20, CY + 18), (CX + 44, 430), (CX - 44, 430)], "cream1")
         cv.poly([(CX - 44, 430), (CX + 44, 430), (CX + 44, 440), (CX - 44, 440)], "grey2")
         cv.rect(CX - 10, 440, 20, 30, "grey1")
+        for k in range(4):
+            cv.rect(CX - 26 + k * 3, 330 + k * 22, 52 - k * 6 + k * 12, 2, "blue1")
+        cv.rect(CX - 14, CY + 24, 28, 8, "cream0")
     sc.layer("scanner", scanner, depth=1.0)
     sc.kind("wall panel", "control window", "floor tile", "scanner housing", "bore", "patient table")
 
@@ -782,17 +879,25 @@ def _mri(sc):
         cv.rect(int(x) + 9, int(y) - 17, 3, 17, "slate2")
         # paper clip
         c = float(P("clip", t))
-        e = c ** 3
-        x0, y0 = 96, 440
+        e = c ** 2
+        x0, y0 = 78, 396
         x, y = x0 + (CX - 6 - x0) * e, y0 + (CY + 10 - y0) * e - math.sin(math.pi * e) * 20
         if 0.02 < c < 0.999:
             for k in range(1, 7):
-                ce = max(0.0, c - k * 0.03) ** 3
+                ce = max(0.0, c - k * 0.03) ** 2
                 px_, py_ = x0 + (CX - 6 - x0) * ce, y0 + (CY + 10 - y0) * ce - math.sin(math.pi * ce) * 20
                 cv.rect(int(px_) - 1, int(py_) - 1, 3, 2, "gold" if k < 3 else "grey3")
-        cv.frame(int(x) - 6, int(y) - 3, 13, 7, "ink")
-        cv.frame(int(x) - 5, int(y) - 2, 11, 5, "grey4")
-        cv.frame(int(x) - 3, int(y) - 1, 6, 3, "grey4")
+        cv.frame(int(x) - 9, int(y) - 4, 19, 9, "ink")
+        cv.frame(int(x) - 8, int(y) - 3, 17, 7, "white")
+        cv.frame(int(x) - 5, int(y) - 1, 10, 3, "white")
+    def field(cv, t):
+        for k in range(4):
+            a0 = math.degrees(t * 1.8) + k * 90
+            cv.arc(CX, CY, BR + 22, BR + 20, a0, a0 + 50, "sky", width=5)
+            a1 = -math.degrees(t * 1.3) + k * 90 + 45
+            cv.arc(CX, CY, BR + 38, BR + 33, a1, a1 + 40, "white", width=4)
+    sc.layer("field", field, depth=1.0, static=False)
+    sc.kind("field dots")
     sc.layer("movers", movers, depth=1.0, static=False)
     sc.kind("trolley", "chair", "tools", "paper clip")
     sc.secondary("clip streaks to the bore", "trolley and chair drift", "bore glow pulses")
@@ -800,10 +905,11 @@ def _mri(sc):
     sc.light((4, 170), 32, "gold", 0.5, gate=lambda t: P("lamp", t))
     _dust(sc, (0, 120, 270, 220))
     sc.anchor("bore", (CX, CY))
-    sc.anchor("clip", lambda t: (96 + (CX - 6 - 96) * float(P("clip", t)) ** 3, 440 + (CY + 10 - 440) * float(P("clip", t)) ** 3))
+    sc.anchor("clip", lambda t: (78 + (CX - 6 - 78) * float(P("clip", t)) ** 2, 396 + (CY + 10 - 396) * float(P("clip", t)) ** 2))
     sc.anchor("trolley", lambda t: drift(46, 380, 0.55, t))
     sc.anchor("subject", (CX, 300))
-    sc.subject(lambda t: (CX - 82, CY - 100, CX + 82, 440))
+    sc.subject(lambda t: (CX - 82, CY - 100, CX + 82, 440),
+               parts=lambda t: [(CX - 82, CY - 86, CX + 82, CY + 86), (CX - 44, CY + 18, CX + 44, 440)])
     tc = _cross(sc, "clip", 0.05)
     if tc:
         sc.event(tc, "clip flies")
@@ -819,8 +925,8 @@ def _tubes(sc):
     P = sc.P
     sc.calm_y = 104
     sc.lights(key="window light from the right", rim="warm lamp rim on the tube edges", practicals=["desk lamp", "eddy glow"])
-    _room(sc, floor_y=470)
-    TOP, H = 122, 324                                  # tube top y and length in px
+    _room(sc, floor_y=470, window=False)
+    TOP, H = 136, 304                                  # tube top y and length in px
     L = float(P("tube_m"))
     ppm = H / L
     XL, XR = 82, 192
@@ -845,6 +951,17 @@ def _tubes(sc):
     sc.value("depth_m", depth_l)
 
     def stand(cv, t):
+        props.noise_tex(cv, -48, 108, cv.w, 334, ("blue0",), 41, scale=3, thresholds=(0.68,))
+        for ty in range(118, 440, 18):                            # tiled lab wall
+            cv.rect(-48, ty, cv.w, 1, "blue0")
+            off = 9 if (ty // 18) % 2 else 0
+            for tx in range(-48 + off, 320, 18):
+                cv.rect(tx, ty, 1, 18, "blue0")
+        cv.rect(98, 250, 78, 190, "grey3")                       # pegboard behind the stopwatch
+        cv.frame(98, 250, 78, 190, "grey1")
+        for py in range(256, 436, 6):
+            for px_ in range(103, 172, 6):
+                cv.px(px_, py, "slate2")
         cv.rect(-48, 446, cv.w, 84, "tan")
         for y in range(450, 530, 9):
             cv.rect(-48, y, cv.w, 1, "ochre")
@@ -860,15 +977,15 @@ def _tubes(sc):
         cv.rect(x - 13, TOP, 4, H, "white")
         cv.rect(x + 9, TOP, 4, H, "grey1")
         if cut:
-            cv.rect(x - 6, TOP + 4, 12, H - 8, "slate3")
+            cv.rect(x - 6, TOP + 4, 12, H - 8, "grey2")
             cv.rect(x - 6, TOP + 4, 1, H - 8, "slate1")
         cv.ellipse(x, TOP, 13, 4, "grey4", outline="grey1")
         cv.ellipse(x, TOP, 6, 2, "slate1")
 
     def magnet(cv, x, y):
-        cv.rect(x - 6, int(y) - 5, 12, 10, "grey2")
-        cv.rect(x - 6, int(y) - 5, 12, 5, "red")
-        cv.rect(x - 6, int(y) - 5, 12, 1, "salmon")
+        cv.rect(x - 7, int(y) - 6, 14, 12, "slate0")
+        cv.rect(x - 7, int(y) - 6, 14, 6, "red")
+        cv.rect(x - 7, int(y) - 6, 14, 1, "salmon")
 
     def scene(cv, t):
         tube(cv, XL)
@@ -889,11 +1006,20 @@ def _tubes(sc):
         magnet(cv, int(XR + 2 * a + wob), TOP + 8 + 4 * a)
         if c > 0.1:
             cv.rect(XR + 5, TOP + 3, 2, 14, "gold")
+        # scale bar for the tube length
+        cv.rect(113, TOP, 2, H, "slate1")
+        cv.rect(108, TOP, 12, 2, "slate1")
+        cv.rect(108, TOP + H - 2, 12, 2, "slate1")
         # stopwatch between the tubes
-        wx, wy = 137, 404
+        wx, wy = 137, 300
+        cv.rect(wx - 1, wy - 40, 2, 10, "slate1")                 # hook on the pegboard
         cv.ellipse(wx, wy, 26, 26, "slate1")
         cv.ellipse(wx, wy, 23, 23, "cream1")
         cv.rect(wx - 4, wy - 32, 8, 6, "slate1")
+        for k in range(12):
+            ang = k * math.pi / 6
+            cv.rect(int(wx + math.cos(ang) * 20) - 1, int(wy + math.sin(ang) * 20) - 1, 2, 2, "slate2")
+        cv.rect(wx + 18, wy - 30, 6, 5, "slate1")
         s = f"{min(T, c):.1f}"
         x0 = wx - 16
         for ch in s:
@@ -914,10 +1040,20 @@ def _tubes(sc):
     sc.anchor("magnet_l", lambda t: (XL, TOP + 8 + depth_l(t) * ppm * (H - 16) / H))
     sc.anchor("magnet_r", (XR + 2, TOP + 12))
     sc.anchor("ghost", lambda t: (XL, TOP + 8 + ghost(t) * ppm * (H - 16) / H))
-    sc.anchor("watch", (137, 404))
+    sc.anchor("watch", (137, 300))
+    sc.anchor("dim_mid", (114, TOP + H / 2))
+    sc.anchor("dim_top", (114, TOP))
+    sc.anchor("dim_bottom", (114, TOP + H))
+    sc.light((137, 300), 30, "cream1", 0.35)
     sc.anchor("subject", (137, TOP + H / 2))
-    sc.subject(lambda t: (XL - 14, TOP, XR + 14, TOP + H),
-               parts=lambda t: [(XL - 14, TOP, XL + 14, TOP + H), (XR - 14, TOP, XR + 14, TOP + H), (111, 378, 163, 430)])
+    def sbox(t):
+        k = _sm(0, 1, float(P("focus", t)))
+        return (XL - 14, TOP + (TOP + H - 150 - TOP) * k, XR + 14, TOP + H)
+
+    def sparts(t):
+        b = sbox(t)
+        return [(XL - 14, b[1], XL + 14, TOP + H), (XR - 14, b[1], XR + 14, TOP + H), (111, 270, 163, 326)]
+    sc.subject(sbox, parts=sparts)
     t0 = _cross(sc, "clock", 0.001)
     if t0 is not None:
         sc.event(t0, "both magnets let go")
@@ -932,26 +1068,37 @@ def _tubes(sc):
 def _fore(sc, mode):
     """A foreground plane (depth 1.3) at the bottom corners: a beaker, a railing, a door edge."""
     def fore(cv, t):
+        if mode != "mri":
+            cv.rect(248, 104, 22, 380, "slate2")               # a pipe down the right edge
+            cv.rect(250, 104, 4, 380, "grey1")
+            cv.rect(266, 104, 4, 380, "slate0")
+            for y in (170, 300, 420):
+                cv.rect(244, y, 30, 8, "slate1")
+                cv.rect(244, y, 30, 2, "grey2")
         if mode in ("bars", "tubes", "lattice"):
-            x, y = 246, 474                                   # glass beaker with a stir rod
-            cv.rect(x - 16, y - 34, 32, 34, "blue1")
-            cv.rect(x - 16, y - 34, 3, 34, "white")
-            cv.rect(x - 16, y - 14, 32, 14, "teal")
-            cv.rect(x - 18, y - 36, 36, 3, "grey4")
-            cv.line([(x - 6, y - 48), (x + 4, y - 4)], "grey3", 2)
-            cv.rect(-40, 452, 70, 30, "umber")                 # book stack
-            cv.rect(-40, 452, 70, 3, "ochre")
-            cv.rect(-36, 440, 60, 12, "teal")
-            cv.rect(-36, 440, 60, 2, "sky")
+            x, y = 214, 480                                   # glass beaker with a stir rod
+            cv.rect(x - 22, y - 50, 44, 50, "blue1")
+            cv.rect(x - 22, y - 50, 4, 50, "white")
+            cv.rect(x - 22, y - 22, 44, 22, "teal")
+            cv.rect(x - 24, y - 52, 48, 3, "grey4")
+            cv.line([(x - 8, y - 66), (x + 6, y - 6)], "grey3", 2)
+            cv.rect(-40, 444, 82, 40, "umber")                 # book stack
+            cv.rect(-40, 444, 82, 3, "ochre")
+            cv.rect(-36, 428, 70, 16, "teal")
+            cv.rect(-36, 428, 70, 2, "sky")
         elif mode == "conveyor":
-            cv.rect(-48, 452, 380, 4, "ochre")                 # yellow guard rail in front
+            cv.rect(-48, 448, 380, 6, "ochre")                 # yellow guard rail in front
             for x in range(-40, 330, 46):
-                cv.rect(x, 452, 4, 40, "ochre")
-            cv.rect(-48, 474, 380, 3, "ochre")
+                cv.rect(x, 448, 6, 40, "ochre")
+                cv.rect(x, 448, 2, 40, "gold")
+            cv.rect(-48, 468, 380, 5, "ochre")
+            cv.rect(-48, 448, 380, 1, "gold")
         elif mode == "mri":
-            cv.rect(254, 104, 30, 380, "grey2")                # door frame edge at the right
-            cv.rect(254, 104, 3, 380, "white")
-            cv.rect(-48, 470, 380, 10, "grey1")
+            cv.rect(246, 104, 40, 380, "grey2")                # door frame edge at the right
+            cv.rect(246, 104, 3, 380, "white")
+            cv.rect(258, 104, 2, 380, "grey1")
+            cv.rect(-48, 458, 380, 30, "grey1")
+            cv.rect(-48, 458, 380, 2, "grey3")
     sc.layer("foreground", fore, depth=1.3)
     sc.kind("foreground prop")
 

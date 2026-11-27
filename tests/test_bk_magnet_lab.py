@@ -41,7 +41,7 @@ def test_tube_magnet_lands_at_fall_time(pal):
     assert abs(sc.values["depth_m"](7.0) - 1.524) < 1e-6             # 1.524 m at 6 s
     assert abs(sc.values["depth_m"](4.0) - 1.524 / 2) < 1e-6
     assert abs(sc.values["ghost_s"](8.0) - 0.5575) < 1e-3            # free fall over 1.524 m
-    assert sc.px_per_m() and abs(sc.px_per_m() * 1.524 - 324) < 1e-6
+    assert sc.px_per_m() and abs(sc.px_per_m() * 1.524 - 304) < 1e-6
 
 
 def test_lattice_nickel_share_is_exact(pal):
