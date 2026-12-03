@@ -236,6 +236,33 @@ def g_loop(c):
                similarity=round(sim, 3))
 
 
+HOLD_S = 1.0                 # R23: the last second of a hold ending is stable
+HOLD_CHANGE_MAX = 0.02       # share of pixels that may change between consecutive frames (ambient motes, dust)
+
+
+def hold_problems(frames, fps, hold_s=HOLD_S, limit=HOLD_CHANGE_MAX):
+    """-> (ok, worst change share) for the last hold_s seconds of palette-index frames."""
+    n = max(2, int(round(hold_s * fps)))
+    tail = frames[-n:]
+    worst = max(float((tail[i] != tail[i - 1]).mean()) for i in range(1, len(tail)))
+    return worst <= limit, worst
+
+
+def g_hold(c):
+    """Hold ending (film.json "ending": "hold", R23): replaces loop_seam. The last 1.0 s is stable (at most 2 % of
+    pixels change between frames) and the film does not cut back to its opening."""
+    ok, worst = hold_problems(c.clean, c.fps)
+    return _ok(ok, f"last {HOLD_S:.1f} s: at most {worst * 100:.2f} % of pixels change per frame (limit {HOLD_CHANGE_MAX * 100:.0f} %)",
+               worst=round(worst, 4))
+
+
+def ending_gate(c):
+    """(name, result): loop_seam for loop endings, hold_ending for a declared hold."""
+    if c.film.get("ending", "loop") == "hold":
+        return "hold_ending", g_hold(c)
+    return "loop_seam", g_loop(c)
+
+
 # ---------------- light ----------------
 def g_luma(c):
     lo_mean, lo_center = c.p["light"]["mean_luma_min"], c.p["light"]["center40_luma_min"]
@@ -452,6 +479,62 @@ def g_number_sync(c, limit=0.5):
     nm = sum(q["measured"] for q in cues)
     return _ok(not late, f"{len(cues)} number cues ({nm} measured by alignment), worst offset {worst:.2f} s (limit {limit})" + (f"; off: {late[:5]}" if late else ""),
                cues=len(cues), worst=round(worst, 2))
+
+
+WORD_EARLY, WORD_LATE = 0.15, 0.25      # R20: shown 0.15 s before to 0.25 s after the spoken word onset
+
+
+def caption_word_offsets(captions, aligned):
+    """-> (rows, unmatched). rows: (caption text, word, shown_t, onset, offset) for every highlighted keyword and
+    every number of each caption, timed against the forced-alignment onset of that word in the caption's voice line."""
+    from .captions import parse
+    rows, unmatched = [], []
+    lines = (aligned or {}).get("lines", {})
+    for cap in captions:
+        words = (lines.get(cap.get("voice")) or {}).get("words") or []
+        if not words:
+            continue
+        shown = max(cap["t"], cap.get("reveal_t", cap["t"]))
+        toks = parse(cap["text"])
+        want = [w for w, hi in toks if hi][:1] + [w for w, hi in toks if any(ch.isdigit() for ch in w) and not hi]
+        for w in want:
+            key = _norm_word(w)
+            hit = [s0 for ww, s0, *_ in words if _norm_word(ww) == key or (key and _norm_word(ww).startswith(key.rstrip("x")))]
+            if not hit:
+                unmatched.append(w)
+                continue
+            onset = min(hit, key=lambda s0: abs(s0 - shown))
+            rows.append((cap["text"], w, round(shown, 2), round(onset, 2), round(shown - onset, 2)))
+    return rows, unmatched
+
+
+def g_caption_words(c):
+    """R20, word level: a caption's keyword or number appears between 0.15 s before and 0.25 s after the onset of its
+    spoken word in build/aligned_words.json (forced alignment, scripts/bk_align.py)."""
+    path = Path(c.dir) / "build" / "aligned_words.json"
+    if not path.exists():
+        return _ok(False, "no forced alignment (build/aligned_words.json): run scripts/bk_align.py <film_dir>")
+    rows, unmatched = caption_word_offsets(c.tl["captions"], json.loads(path.read_text(encoding="utf-8")))
+    bad = [r for r in rows if not (-WORD_EARLY <= r[4] <= WORD_LATE)]
+    worst = min((r[4] for r in rows), default=0.0)
+    return _ok(not bad, f"{len(rows)} caption words timed, {len(bad)} outside -{WORD_EARLY}/+{WORD_LATE} s; earliest {worst:+.2f} s"
+               + (f"; off: {[(r[1], r[4]) for r in bad[:5]]}" if bad else "") + (f"; not found in alignment: {unmatched[:5]}" if unmatched else ""),
+               timed=len(rows), off=len(bad), earliest=worst)
+
+
+def g_numbers(c):
+    """R19: every number on screen is declared with a fact ID and matches facts.json (psl/numbers.py). Films that
+    declare no numbers and do not set numbers_gate get an audit: numbers matching no fact fail."""
+    from . import numbers
+    fp = Path(c.dir) / "facts.json"
+    facts = json.loads(fp.read_text(encoding="utf-8")) if fp.exists() else {}
+    if numbers.strict(c.film):
+        probs = numbers.check(c.film, facts)
+        return _ok(not probs, f"{len(probs)} number problems" + (f": {probs[:4]}" if probs else ""), problems=probs[:30])
+    rows = numbers.audit(c.film, facts)
+    miss = [f"{sid} {num} in '{txt}'" for sid, txt, num, hits in rows if not hits]
+    return _ok(not miss, f"audit (no declarations): {len(rows)} numbers, {len(miss)} match no fact" + (f": {miss[:4]}" if miss else ""),
+               problems=miss[:30])
 
 
 PLACEHOLDER = re.compile(r"_|\?{2,}|\[\s*\]|\bX{2,}\b|#{2,}")
@@ -853,9 +936,9 @@ def run_all(film, tl, paths, film_dir, mp4, audio_report=None, log=print):
     gates = {
         "palette": g_palette(c), "integer_scale": g_integer_scale(c, mp4), "static_layers": g_static(c),
         "dither_shimmer": g_shimmer(c), "motion_floor": g_motion_floor(c), "visual_events": g_events(c),
-        "storyboard_pace": g_storyboard(c), "pops": g_pops(c), "loop_seam": g_loop(c),
+        "storyboard_pace": g_storyboard(c), "pops": g_pops(c), **dict([ending_gate(c)]),
         "text_layout": g_text_layout(c), "tabular_numerals": g_tabular(c), "caption_coverage": g_caption_coverage(c), "caption_gap": g_caption_gap(c),
-        "number_sync": g_number_sync(c), "caption_placeholders": g_caption_placeholders(c), "text_margin": g_text_margin(c),
+        "number_sync": g_number_sync(c), "caption_word_timing": g_caption_words(c), "numbers": g_numbers(c), "caption_placeholders": g_caption_placeholders(c), "text_margin": g_text_margin(c),
         "band_alpha": g_band_alpha(c), "luma": g_luma(c), "text_contrast": g_text_contrast(c),
         "scene_load": g_scene_load(c), "subject_visibility": g_subject(c), "detail_density": g_detail(c),
         "dither_placement": g_dither(c), "caption_safe": g_caption_safe(c), "label_layout": g_label_layout(c), "label_reveal": g_label_reveal(c),

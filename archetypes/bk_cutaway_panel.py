@@ -13,7 +13,7 @@ CAMERAS = {
     "truck": [{"f0": 0, "f1": 1, "from": {"x": 20, "y": 0, "zoom": 1.06}, "to": {"x": -20, "y": 0, "zoom": 1.06}, "ease": "linear"}],
     "orbit": [{"f0": 0, "f1": 1, "from": {"x": -16, "y": 8, "zoom": 1.02}, "to": {"x": 16, "y": -6, "zoom": 1.1}, "ease": "linear"}],
 }
-ANCHORS = ["window", "cut"]
+ANCHORS = ["subject", "window", "cut"]
 VALUES = []
 CX, CY = 140, 280
 
@@ -22,7 +22,7 @@ def build(sc):
     pal = style.palette(sc.P("palette"))
     depth.setup(sc, haze=pal["haze"], subject_z=0.75, strength=0.5)
     sc.calm_y = 96
-    sc.lights(key="sun from the upper left", rim="sky bounce on the cut edge", practicals=[])
+    sc.lights(key="sun from the upper left", rim="sky bounce on the cut edge", practicals=["lit cabin window"])
     depth.plane(sc, "sky", 0.0, lambda cv, t: style.dither_gradient(cv, -48, 528, pal["sky"]), role="backdrop", haze=0)
 
     def clouds(cv, t):
@@ -52,7 +52,9 @@ def build(sc):
     depth.occluder(sc, corner="bl", share=0.09, draw=frame, avoid=[(CX - 50, CY - 60, CX + 50, CY + 60)])
     depth.ambient(sc, "motes", z=0.6, n=20, color="white", speed=(-8.0, 0.0))
     sc.anchor("window", (CX, CY), depth=0.75)
+    sc.anchor("subject", (CX, CY), depth=0.75)
     sc.anchor("cut", (CX - 24, CY), depth=0.75)
     sc.subject(lambda t: (CX - 45, CY - 56, CX + 45, CY + 56), depth=0.75)
     sc.kind("sky", "cloud bank", "skin", "rivets", "window", "panes", "frame")
     sc.secondary("cloud drift", "panes open")
+    depth.finish(sc)

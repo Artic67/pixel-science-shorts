@@ -163,8 +163,11 @@ def check_script(film, facts_doc=None):
             errs.append(f"beats names unknown voice line {vid}")
     if beats.get("loop_back") and beats["loop_back"] != lines[-1][1]["id"]:
         errs.append("beats.loop_back must be the last voice line")
-    if film["scenes"][0]["archetype"] != film["scenes"][-1]["archetype"]:
-        errs.append("loop-friendly ending: the last scene must return to the first scene's archetype")
+    if film.get("ending", "loop") not in ("loop", "hold"):
+        errs.append(f"ending must be loop or hold, not {film.get('ending')!r}")
+    if film.get("ending", "loop") == "loop" and film["scenes"][0]["archetype"] != film["scenes"][-1]["archetype"]:
+        errs.append("loop-friendly ending: the last scene must return to the first scene's archetype "
+                    "(an A/B or split-screen ending declares \"ending\": \"hold\" in film.json, R23)")
     if facts_doc is not None:
         shown = set()
         for f in facts_doc.get("facts", []):

@@ -14,7 +14,7 @@ CAMERAS = {
     "truck": [{"f0": 0, "f1": 1, "from": {"x": 22, "y": 0, "zoom": 1.06}, "to": {"x": -22, "y": 0, "zoom": 1.06}, "ease": "linear"}],
     "orbit": [{"f0": 0, "f1": 1, "from": {"x": -18, "y": 8, "zoom": 1.02}, "to": {"x": 18, "y": -6, "zoom": 1.12}, "ease": "linear"}],
 }
-ANCHORS = ["hero", "worker"]
+ANCHORS = ["subject", "hero", "worker"]
 VALUES = []
 FLOOR = 330
 
@@ -84,8 +84,10 @@ def build(sc):
     depth.occluder(sc, corner="bl", share=0.10, draw=crate, avoid=[(130 - w0 / 2 - 4, FLOOR - 60, 130 + w0 / 2 + 50, FLOOR + 6)])
     depth.ambient(sc, "motes", z=0.6, n=30, color="cream0", speed=(2.0, -2.0))
     sc.anchor("hero", (130, FLOOR - 20), depth=0.75)
+    sc.anchor("subject", (130, FLOOR - 20), depth=0.75)
     sc.anchor("worker", (130 + w0 / 2 + 22, FLOOR - 1.8 * ppm), depth=0.75)
     sc.subject(lambda t: (130 - w0 / 2, FLOOR - max(18, w0 * 0.22), 130 + w0 / 2 + 30, FLOOR), depth=0.75)
     sc.sizes.append({"name": "worker", "meters": 1.8, "px": 1.8 * ppm, "plane": "floor_hero", "symbol": False})
     sc.kind("wall", "trusses", "racks", "forklift", "floor", "hero", "worker", "crate")
     sc.secondary("forklift", "motes", "worker idle")
+    depth.finish(sc)

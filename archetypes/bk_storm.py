@@ -12,6 +12,7 @@ from psl import depth, sprites, style
 from psl.canvas import ridge
 
 NAME = "bk_storm"
+KEY = "dark"            # night scene: checked against the dark-key brightness floors (refkit.DARK_KEY)
 DOC = ("Storm over a town: storm clouds at two depths, rain at three depths, a town of R3 buildings on a ground plane, "
        "a lightning bolt with a shock ring when strike passes 0.5 (animatable), a hedge occluder.")
 PARAMS = {
@@ -25,7 +26,7 @@ CAMERAS = {
     "truck": [{"f0": 0, "f1": 1, "from": {"x": 26, "y": 0, "zoom": 1.06}, "to": {"x": -26, "y": 0, "zoom": 1.06}, "ease": "linear"}],
     "crane": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": -24, "zoom": 1.04}, "to": {"x": 0, "y": 18, "zoom": 1.1}, "ease": "inout"}],
 }
-ANCHORS = ["bolt", "ground", "town"]
+ANCHORS = ["subject", "bolt", "ground", "town"]
 VALUES = ["flash"]
 HOR = 214                        # horizon (44 % of the frame, R14)
 GX, GY = 150, 318                # strike point on the ground
@@ -68,6 +69,8 @@ def build(sc):
     def rain_far(cv, t):
         sprites.rain(cv, (-60, 60, 360, HOR + 30), int(70 * sc.P("rain", t)), 5, "slate3", t, speed=220, seed=seed + 1)
     depth.plane(sc, "rain_far", 0.5, rain_far, static=False, role="mid")
+    sc.info.setdefault("ambient", []).append("rain_far")                 # R22: rain at three depths
+    sc.particles("spray", (-40, HOR + 10, 350, 120), 30, vel=(-8.0, -2.0), life=2.0, colors=("slate3",), depth=0.75)
 
     rng = np.random.default_rng(seed)
     n = int(sc.P("houses"))
@@ -126,6 +129,7 @@ def build(sc):
     depth.occluder(sc, corner="bl", share=0.10, draw=hedge, avoid=[(GX - 40, 90, GX + 30, GY + 10)], name="hedge")
     sc.light((GX, GY - 60), 60, "cream1", 0.2, depth=0.75, gate=lambda t: _flash(sc.P("strike", t)) > 0.3)
     sc.anchor("bolt", (GX - 15, 200), depth=0.75)
+    sc.anchor("subject", (GX - 15, 200), depth=0.75)
     sc.anchor("ground", (GX, GY), depth=0.75)
     sc.anchor("town", (150, HOR + 20), depth=0.75)
     sc.subject(lambda t: (-30, HOR - 20, 300, GY + 10), depth=0.75)
@@ -134,3 +138,4 @@ def build(sc):
     sc.secondary("rain fall", "cloud drift", "flash")
     sc.event(sc.dur * 0.0, "storm")
     sc.info["sim"] = "visual only"
+    depth.finish(sc)

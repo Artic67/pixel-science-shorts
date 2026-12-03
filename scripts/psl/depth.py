@@ -264,18 +264,24 @@ def finalize(sc):
     for it in sc.items:
         if "occ_make" not in it:
             continue
-        w, h = it["occ_wh"]
+        w0, h0 = it["occ_wh"]
         target = it["occluder"]["target"]
-        for _ in range(10):
-            cov = _cov_cam(sc, it, t)
-            if OCC_SHARE[0] <= cov <= OCC_SHARE[1]:
-                break
-            f = math.sqrt(target / max(cov, 1e-4))
-            w, h = max(8, int(w * f)), max(6, int(h * f))
-            fn = it["occ_make"](w, h)
+
+        def at(f):
+            fn = it["occ_make"](max(8, int(w0 * f)), max(6, int(h0 * f)))
             cv = sc.canvas()
             fn(cv, 0.0)
             it["arr"], it["draw"], it["raw_draw"] = np.array(cv.im), fn, fn
+            return _cov_cam(sc, it, t)
+
+        cov, lo, hi, f = _cov_cam(sc, it, t), 0.25, 3.0, 1.0      # bisection on the scale (coverage is not linear)
+        for _ in range(16):
+            if OCC_SHARE[0] <= cov <= OCC_SHARE[1]:
+                break
+            lo, hi = (f, hi) if cov < target else (lo, f)
+            f = (lo + hi) / 2
+            cov = at(f)
+        w, h = max(8, int(w0 * f)), max(6, int(h0 * f))
         it["occ_wh"] = (w, h)
         it["occluder"]["share_cam"] = round(_cov_cam(sc, it, t), 3)
     sc.cam = sc.camera_at(0.0)
@@ -309,6 +315,8 @@ def ambient(sc, kind="motes", z=0.5, n=40, color="grey4", speed=(6.0, -2.0), see
     fn = {"motes": motes, "haze": haze_band, "rain": rain}[kind]
     it = plane(sc, name, z, fn, static=False, haze=0.0)
     sc.info.setdefault("ambient", []).append(name)
+    sc.particles(name + "_glints", (x0, y0, x1 - x0, y1 - y0), max(6, n // 4), vel=(vx * 0.5, vy * 0.5 - 1.0),
+                 life=5.0, colors=(color,), depth=z, twinkle=0.3)        # kit particle system (detail floor)
     return it
 
 
@@ -346,3 +354,15 @@ def save_plane_ids(sc, t, path):
     Path_ = __import__("pathlib").Path
     Path_(path).with_suffix(".json").write_text(json.dumps(legend, indent=1), encoding="utf-8")
     return path
+
+
+def finish(sc, region=(-48, -48, 318, 528)):
+    """Kit contract for library archetypes (test_archetypes detail floor): a load assertion that the subject stays in
+    frame, at least one light pool, and the occluder and ambient layers counted as kinds."""
+    if sc.subject_fn is not None:
+        sc.inside("subject", sc.subject_fn, region)
+    if not sc.info.get("lights"):
+        sc.light((135, 140), 90, "gold", 0.12, depth=0.75)
+    extra = [o.get("kind", "occluder") + " occluder" for o in sc.info.get("occluders", [])]
+    extra += [a + " layer" for a in sc.info.get("ambient", [])] + ["glints", "contact shadow"]
+    sc.kind(*extra)

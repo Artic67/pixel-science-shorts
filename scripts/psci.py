@@ -72,6 +72,35 @@ def load_film(d):
 
 
 # ---------------- new ----------------
+SCENE_STUB = '''"""Topic archetype stub for this film, built on the kit library v{v} (ASSETS.md, docs/ASSET_GALLERY.png).
+Copy it to local_archetypes/bk_{slug}_<scene>.py, rename NAME, and draw only the topic asset; everything else comes
+from the library (R18). Every number this scene shows is declared in film.json "numbers" with its fact ID (R19)."""
+from psl import dataviz, depth, sprites, style
+
+NAME = "bk_{slug}_scene"
+DOC = "Topic scene stub: library backdrop, haze, occluder and ambient motion around one topic asset."
+PARAMS = {{"palette": ("{palette}", "style palette")}}
+CAMERAS = {{"push": [{{"f0": 0, "f1": 1, "from": {{"x": 0, "y": 6, "zoom": 1.0}}, "to": {{"x": 0, "y": -4, "zoom": 1.12}}, "ease": "inout"}}]}}
+ANCHORS = ["subject"]
+VALUES = []
+
+
+def topic_asset(cv, t):
+    """Draw the hero here (R9 spec first: silhouette, proportions, 3 colours, 2 landmarks, light direction)."""
+    cv.ellipse(135, 300, 60, 60, "grey3")
+
+
+def build(sc):
+    pal = style.palette(sc.P("palette"))
+    depth.setup(sc, haze=pal["haze"], subject_z=0.75)
+    depth.plane(sc, "sky", 0.0, lambda cv, t: style.dither_gradient(cv, -48, 528, pal["sky"]), role="backdrop", haze=0)
+    depth.plane(sc, "hero", 0.75, topic_asset, static=False, role="subject")
+    depth.occluder(sc, kind="rock", corner="bl", avoid=[(75, 240, 195, 360)])
+    depth.ambient(sc, "motes")
+    sc.subject(lambda t: (75, 240, 195, 360), depth=0.75)
+'''
+
+
 def cmd_new(a):
     from psl import write_json
     d = Path(a.into) / a.slug
@@ -82,6 +111,15 @@ def cmd_new(a):
                                   "created": time.strftime("%Y-%m-%d %H:%M:%S"), "started_epoch": time.time()})
     for name in ("facts.json", "script.json", "film.json"):
         shutil.copy(ROOT / "templates" / name, d / name)
+    from psl import read_json, style
+    fj = read_json(d / "film.json")
+    fj.update({"slug": a.slug, "ending": a.ending, "palette": a.palette, "numbers_gate": True})
+    write_json(d / "film.json", fj)
+    (d / "proposals").mkdir(exist_ok=True)
+    (d / "proposals" / "README.md").write_text(
+        "# Library proposals (R18)\n\nFilm sessions never edit the kit library. Put each fix or improvement here as\n"
+        "<name>.md with the patch and a frame that shows why; a consolidation session merges it.\n", encoding="utf-8")
+    (d / "scene_stub.py").write_text(SCENE_STUB.format(slug=a.slug.replace("-", "_"), palette=a.palette, v=style.LIB_VERSION), encoding="utf-8")
     (d / "run_notes.md").write_text(f"# Run notes: {a.slug}\n\nTopic: {a.topic}\n\n## Assumptions\n\n## Stage log\n\n", encoding="utf-8")
     say(f"film folder: {d}\nnext: researcher writes facts.json (references/roles/researcher.md)")
 
@@ -113,6 +151,10 @@ def run_checks(film, facts, quiet=False):
     stats = {}
     if not problems["film.json"]:
         problems["script"], stats = checks.check_script(film, facts)
+        from psl import numbers, plan
+        problems["plan (R21)"], _ = plan.check(film)
+        if numbers.strict(film):
+            problems["numbers (R19)"] = numbers.check(film, facts)
     n = sum(len(v) for v in problems.values())
     if not quiet or n:
         for k, v in problems.items():
@@ -536,10 +578,20 @@ def cmd_deliver(a):
         sys.exit("build/film.mp4 is missing; run a full build")
     if not g["ok"] and not best:
         sys.exit(f"gates failed: {g['failed']}")
+    from psl import reviewer, style as _style
+    manual = getattr(a, "manual_review", None)
+    rev_note = "not needed: review files are current for this pack"
+    if manual is None and reviewer.stale(d):
+        if getattr(a, "no_reviewer", False):
+            rev_note = "not run: --no-reviewer"
+        else:
+            ran, rev_note = reviewer.run(d, log=say)
+    elif manual is not None:
+        rev_note = "not run: --manual-review (a person reviewed the pack)"
+    say(f"reviewer: {rev_note}")
     ok, lines = review_state(d)
     for ln in lines:
         say(ln)
-    manual = getattr(a, "manual_review", None)
     if manual is not None and not ok:
         note = " ".join(str(manual).split())
         if not note:
@@ -572,6 +624,13 @@ def cmd_deliver(a):
         say("=" * 60)
     elif (out / "DEFECTS.md").exists():
         (out / "DEFECTS.md").unlink()
+    import datetime
+    log = [f"# Delivery log", "", f"- date: {datetime.datetime.now():%Y-%m-%d %H:%M}", f"- library: v{_style.LIB_VERSION}",
+           f"- pack: {g['pack']}", f"- gates: {'pass' if g['ok'] else 'FAIL ' + str(g['failed'])}",
+           f"- independent reviewer: {rev_note}", f"- manual review: {manual if manual is not None else 'no'}",
+           f"- reviews green: {ok}", f"- best-effort: {not green}"]
+    (out / "delivery_log.md").write_text("\n".join(log) + "\n", encoding="utf-8")
+    say(f"library v{_style.LIB_VERSION}; delivery log: {out / 'delivery_log.md'}")
     say(f"delivered{' (BEST-EFFORT)' if not green else ''}: {out / 'film.mp4'}, sources.md, description.txt  (pack {g['pack']})")
 
 
@@ -586,6 +645,34 @@ def cmd_status(a):
         g = read_json(gp)
         say(f"last build: {'draft, ' if g.get('draft') else ''}{'all gates pass' if g['ok'] else 'FAILED ' + str(g['failed'])}; "
             f"re-rendered {g['rendered']}; pack {g['pack']}")
+
+
+def cmd_plan_check(a):
+    from psl import plan
+    film, _ = load_film(a.film_dir)
+    probs, rows = plan.check(film)
+    for x, y, same in rows:
+        say(f"{x} -> {y}: same {', '.join(same) or 'nothing'}{'  FAIL' if len(same) > 2 else ''}")
+    say(f"plan-check: {'ok' if not probs else str(len(probs)) + ' neighbour pair(s) too alike'}")
+    sys.exit(1 if probs else 0)
+
+
+def cmd_numbers(a):
+    from psl import numbers
+    film, facts = load_film(a.film_dir)
+    if numbers.strict(film):
+        probs = numbers.check(film, facts)
+        for x in probs:
+            say(f"  - {x}")
+        say(f"numbers (strict): {len(probs)} problem(s)")
+        sys.exit(1 if probs else 0)
+    rows = numbers.audit(film, facts)
+    miss = 0
+    for sid, txt, num, hits in rows:
+        miss += not hits
+        say(f"{sid}: {num:>10} in '{txt[:44]}' -> {', '.join(hits) if hits else 'NO FACT'}")
+    say(f"numbers (audit, no declarations): {len(rows)} numbers, {miss} match no fact")
+    sys.exit(1 if miss else 0)
 
 
 def cmd_tts(a):
@@ -605,7 +692,9 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("new")
     p.add_argument("slug")
-    p.add_argument("--topic", required=True)
+    p.add_argument("--topic", default="")
+    p.add_argument("--ending", choices=("loop", "hold"), default="loop", help="hold for an A/B or split-screen ending (R23)")
+    p.add_argument("--palette", default="water", help="style palette: water, windows, sun, storm")
     p.add_argument("--mood", default="wonder")
     p.add_argument("--length", type=float, default=55)
     p.add_argument("--into", default="films")
@@ -621,9 +710,17 @@ def main():
             p.add_argument("--best-effort", action="store_true",
                            help="deliver even when gates fail or reviews are not green; writes out/DEFECTS.md")
             p.add_argument("--manual-review", metavar="NOTE",
-                           help="a person reviewed this cut: replaces the fresh reviewer pass (gates must still pass); "
+                           help="a PERSON reviewed this cut (an agent's own check is not a manual review): replaces the fresh reviewer pass (gates must still pass); "
                                 "the note, date and reviewer go to run_notes.md")
             p.add_argument("--reviewer", default="user", help="who did the manual review (default: user)")
+            p.add_argument("--no-reviewer", action="store_true",
+                           help="do not start the headless independent reviewer (the delivery log says so)")
+    p = sub.add_parser("plan-check", help="R21: neighbouring scenes contrast on location, scale, hue, move")
+    p.add_argument("film_dir")
+    p.set_defaults(fn=cmd_plan_check)
+    p = sub.add_parser("numbers", help="R19: numbers on screen against facts.json (audit for films without declarations)")
+    p.add_argument("film_dir")
+    p.set_defaults(fn=cmd_numbers)
     p = sub.add_parser("tts")
     p.add_argument("film_dir")
     p.add_argument("--engine", default="auto")

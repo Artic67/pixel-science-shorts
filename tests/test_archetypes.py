@@ -47,6 +47,9 @@ def test_detail_floor_light_and_determinism(name, pal):
     assert (f0 == f1).all(), "with time frozen nothing moves: no temporal noise in the dither"
     lum = pal.rgb[a].astype(np.float32) @ LUMA
     lim = preset()["light"]
+    if getattr(archetypes.load()[name], "KEY", "") == "dark":         # night archetypes declare the dark key
+        from psl.refkit import DARK_KEY
+        lim = dict(lim, **DARK_KEY["light"])
     assert lum.mean() >= lim["mean_luma_min"], f"mean luma {lum.mean():.0f}"
     assert lum[144:336, 81:189].mean() >= lim["center40_luma_min"], f"centre luma {lum[144:336, 81:189].mean():.0f}"
     assert not set(np.unique(a)) & set(pal.inks)

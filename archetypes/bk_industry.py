@@ -16,7 +16,7 @@ CAMERAS = {
     "truck": [{"f0": 0, "f1": 1, "from": {"x": 24, "y": 0, "zoom": 1.06}, "to": {"x": -24, "y": 0, "zoom": 1.06}, "ease": "linear"}],
     "crane": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": -20, "zoom": 1.04}, "to": {"x": 0, "y": 14, "zoom": 1.1}, "ease": "inout"}],
 }
-ANCHORS = ["stack", "tower", "road"]
+ANCHORS = ["subject", "stack", "tower", "road"]
 VALUES = []
 HOR = 210
 
@@ -55,11 +55,13 @@ def build(sc):
         sprites.car(cv, (-40 + 60 * t) % 380 - 40, 372 - ((-40 + 60 * t) % 380) * 0.035, "teal", t)
     depth.plane(sc, "plant", 0.75, plant, static=False, twos=True, role="subject")
     depth.contact_shadow(sc, "plant")
-    depth.occluder(sc, kind="rock", corner="br", share=0.10, avoid=[(30, 160, 240, 330)], seed=seed)
+    depth.occluder(sc, kind="rock", corner="bl", share=0.10, avoid=[(30, 160, 240, 330)], seed=seed)
     depth.ambient(sc, "motes", z=0.6, n=24, color="grey4", speed=(5.0, -1.0), seed=seed)
     sc.anchor("stack", (192, 170), depth=0.75)
+    sc.anchor("subject", (192, 170), depth=0.75)
     sc.anchor("tower", (92, 220), depth=0.75)
     sc.anchor("road", (150, 370), depth=0.75)
     sc.subject(lambda t: (36, 160, 210, 320), depth=0.75)
     sc.kind("sky", "ridge", "pines", "cooling tower", "stack", "plume", "road", "car", "rock")
     sc.secondary("plume drift", "car", "motes")
+    depth.finish(sc)

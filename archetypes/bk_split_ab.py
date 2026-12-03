@@ -22,14 +22,14 @@ PARAMS = {
     "a_label": ("A", "label at the top of the left half"),
     "b_label": ("B", "label at the top of the right half"),
     "grow": (1.0, "bar growth 0..1 (animatable)"),
-    "palette": ("sun", "style palette for the wall: water, windows, sun, storm"),
+    "palette": ("windows", "style palette for the wall: water, windows, sun, storm"),
 }
 CAMERAS = {
     "push": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": 6, "zoom": 1.0}, "to": {"x": 0, "y": -4, "zoom": 1.1}, "ease": "inout"}],
     "truck": [{"f0": 0, "f1": 1, "from": {"x": 18, "y": 0, "zoom": 1.06}, "to": {"x": -18, "y": 0, "zoom": 1.06}, "ease": "linear"}],
     "settle": [{"f0": 0, "f1": 0.8, "from": {"x": 0, "y": 10, "zoom": 1.02}, "to": {"x": 0, "y": 0, "zoom": 1.1}, "ease": "out"}],
 }
-ANCHORS = ["a_bar", "b_bar", "axis"]
+ANCHORS = ["subject", "a_bar", "b_bar", "axis"]
 VALUES = ["a_shown", "b_shown"]
 BASE, BAR_H, BAR_W = 392, 210, 44
 AX, BX = 68, 202                   # bar centres of the two halves
@@ -113,6 +113,7 @@ def build(sc):
     depth.ambient(sc, "motes", z=0.6, n=26, color="cream1", speed=(2.0, -3.0), seed=3, name="dust")
     sc.light((AX - 40, 120), 90, "gold", 0.18, depth=0.75)
     sc.anchor("a_bar", (AX, BASE - BAR_H // 2), depth=0.75)
+    sc.anchor("subject", (AX, BASE - BAR_H // 2), depth=0.75)
     sc.anchor("b_bar", (BX, BASE - BAR_H // 2), depth=0.75)
     sc.anchor("axis", (135, BASE - BAR_H), depth=0.75)
     sc.subject(lambda t: (AX - BAR_W, BASE - BAR_H, BX + BAR_W, BASE + 6), depth=0.75)
@@ -121,3 +122,4 @@ def build(sc):
     sc.kind("wall", "shelf", "panel", "log bar", "counter", "divider", "desk", "dust")
     sc.secondary("bar growth", "counter roll", "dust drift")
     sc.info["sim"] = "values from the scene params (declare each with its fact ID in film.json numbers)"
+    depth.finish(sc)

@@ -11,6 +11,7 @@ import numpy as np
 from psl import depth, sprites, style
 
 NAME = "bk_space"
+KEY = "dark"            # night scene: checked against the dark-key brightness floors (refkit.DARK_KEY)
 DOC = ("Space: star backdrop, nebula band, a glowing body (sun or earth) as the subject, a stream of icons flowing into "
        "it (stream 0..1), a planet limb occluder in a lower corner. Modes: hook (stream converging), still (body only).")
 PARAMS = {
@@ -26,7 +27,7 @@ CAMERAS = {
     "truck": [{"f0": 0, "f1": 1, "from": {"x": 26, "y": 0, "zoom": 1.06}, "to": {"x": -26, "y": 0, "zoom": 1.06}, "ease": "linear"}],
     "drift": [{"f0": 0, "f1": 1, "from": {"x": -18, "y": 16, "zoom": 1.04}, "to": {"x": 18, "y": -8, "zoom": 1.12}, "ease": "linear"}],
 }
-ANCHORS = ["body", "stream", "limb"]
+ANCHORS = ["subject", "body", "stream", "limb"]
 VALUES = ["released"]
 BX, BY = 150, 236                      # body centre (home view)
 
@@ -121,6 +122,7 @@ def build(sc):
                          avoid=[(BX - R, BY - R, BX + R, BY + R)], name="limb")
     depth.ambient(sc, "motes", z=0.6, n=30, color="cream1", speed=(3.0, -1.5), seed=seed, name="motes")
     sc.anchor("body", (BX, BY), depth=0.75)
+    sc.anchor("subject", (BX, BY), depth=0.75)
     sc.anchor("stream", (BX - R - 30, BY + 20), depth=0.75)
     b = occ["occluder"]["box"]
     sc.anchor("limb", ((b[0] + b[2]) / 2, b[1] + 6), depth=1.0)
@@ -129,3 +131,4 @@ def build(sc):
     sc.kind("stars", "nebula", "glow", body, "stream", "planet limb", "motes")
     sc.secondary("stream motion", "twinkle")
     depth.contact_shadow(sc, "none in space (n/a)")
+    depth.finish(sc)

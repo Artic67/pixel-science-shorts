@@ -54,6 +54,7 @@ def test_output_file_and_gates(built):
     gates, ctx = G.run_all(built["res"], built["tl"], built["paths"], built["dir"], built["mp4"], None)
     expected_fail = {"file"}                                            # the tiny film is far shorter than 50 s
     expected_fail |= {"G43_opening_motion", "G44_coherent_floor"}      # its slow pendulum has no hook beats (phase 5 gates)
+    expected_fail |= {"caption_word_timing"}                          # the test voice has no forced alignment (R20)
     failed = {k for k, g in gates.items() if not g["ok"]}
     assert failed <= expected_fail, {k: gates[k]["detail"] for k in failed - expected_fail}
     for k in ("palette", "integer_scale", "static_layers", "dither_shimmer", "motion_floor", "visual_events", "pops",

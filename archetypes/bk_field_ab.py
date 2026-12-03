@@ -9,13 +9,13 @@ from psl import dataviz, depth, fields, style
 NAME = "bk_field_ab"
 DOC = "Two heat maps (round vs square hole, ILLUSTRATIVE MODEL) on one legend scale, flow lines moving at flow 0..1."
 PARAMS = {"flow": (1.0, "streamline dash speed 0..1 (animatable)"), "labels": ("ROUND|SQUARE", "two labels split by |"),
-          "palette": ("windows", "style palette")}
+          "palette": ("water", "style palette")}
 CAMERAS = {
     "push": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": 6, "zoom": 1.0}, "to": {"x": 0, "y": -4, "zoom": 1.1}, "ease": "inout"}],
     "truck": [{"f0": 0, "f1": 1, "from": {"x": 16, "y": 0, "zoom": 1.05}, "to": {"x": -16, "y": 0, "zoom": 1.05}, "ease": "linear"}],
     "settle": [{"f0": 0, "f1": 0.8, "from": {"x": 0, "y": 8, "zoom": 1.02}, "to": {"x": 0, "y": 0, "zoom": 1.08}, "ease": "out"}],
 }
-ANCHORS = ["a", "b", "legend"]
+ANCHORS = ["subject", "a", "b", "legend"]
 VALUES = []
 FW, FH, Y0 = 112, 200, 160
 EDGES = np.linspace(1.0, 3.4, len(fields.HEAT) - 1)
@@ -46,11 +46,11 @@ def build(sc):
     pal = style.palette(sc.P("palette"))
     depth.setup(sc, haze=pal["haze"], subject_z=0.75, strength=0.45)
     sc.calm_y = 96
-    sc.lights(key="panel light from the upper left", rim="cool bounce on the panel edges", practicals=[])
+    sc.lights(key="panel light from the upper left", rim="cool bounce on the panel edges", practicals=["legend glow"])
     A, B = _field("round"), _field("square")
 
     def wall(cv, t):
-        style.dither_gradient(cv, -48, 528, (pal["base"][0], pal["base"][1], pal["base"][2]))
+        style.dither_gradient(cv, -48, 528, (pal["base"][1], pal["base"][2], pal["base"][3]))
         style.blotch(cv, (-48, 100, 318, 528), (pal["base"][1], pal["base"][2]), seed=5, scale=9, thresholds=(0.62,))
     depth.plane(sc, "wall", 0.0, wall, role="backdrop", haze=0)
     depth.plane(sc, "shelf", 0.3, lambda cv, t: [cv.rect(x, 130, 1, 330, pal["base"][3]) for x in range(-40, 330, 40)], role="far")
@@ -79,9 +79,11 @@ def build(sc):
     depth.occluder(sc, corner="br", share=0.09, draw=edge, avoid=[(6, Y0 - 8, 264, Y0 + FH + 70)])
     depth.ambient(sc, "motes", z=0.6, n=20, color="cream1", speed=(2.0, -2.0))
     sc.anchor("a", (68, Y0 + FH / 2), depth=0.75)
+    sc.anchor("subject", (68, Y0 + FH / 2), depth=0.75)
     sc.anchor("b", (202, Y0 + FH / 2), depth=0.75)
     sc.anchor("legend", (135, Y0 + FH + 26), depth=0.75)
     sc.subject(lambda t: (12, Y0, 257, Y0 + FH), depth=0.75)
     sc.kind("wall", "panel", "heat map", "flow lines", "legend", "divider", "edge")
     sc.secondary("flow dashes", "motes")
     sc.info["sim"] = "illustrative concentration fields, not a solver"
+    depth.finish(sc)
