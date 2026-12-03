@@ -13,7 +13,11 @@ z maps to the engine's parallax factor k (R11: 0.1 backdrop, 0.3 far, 0.6 mid, 1
 the scene switches to free parallax, so a dolly (zoom) separates the planes as well as a truck does. Planes
 farther than the subject blend toward the haze colour and lose contrast in proportion to their distance (R12).
 `sc.planes` keeps the plane list; scripts/depth_check.py measures it."""
+import math
+
 import numpy as np
+
+from psl.style import snap, texture  # noqa: E402
 
 K_TABLE = ((0.0, 0.1), (0.3, 0.3), (0.5, 0.6), (0.75, 1.0), (1.0, 1.6))
 
@@ -111,3 +115,193 @@ def sort_by_ground(sc):
         i = j
     sc.items[:] = out
     return [it.get("name") for it in out]
+
+
+# from films/airplane-windows/local_aw_art.py (soft_dither_fade)
+def soft_dither_fade(arr, side="bottom", px=10):
+    """Coarse dither fade on an RGBA array's alpha along one edge (R13 softness without blur)."""
+    from psl.palette import bayer8
+    H, W = arr.shape[:2]
+    b = np.tile(bayer8(), (H // 8 + 1, W // 8 + 1))[:H, :W]
+    if side == "top":
+        ramp = np.clip(np.arange(H) / px, 0, 1)[:, None]
+    elif side == "left":
+        ramp = np.clip(np.arange(W) / px, 0, 1)[None, :]
+    elif side == "right":
+        ramp = np.clip((W - 1 - np.arange(W)) / px, 0, 1)[None, :]
+    else:
+        ramp = np.clip((H - 1 - np.arange(H)) / px, 0, 1)[:, None]
+    keep = b < ramp
+    arr[..., 3] = np.where(keep, arr[..., 3], 0)
+    return arr
+
+
+# from films/airplane-windows/local_aw_art.py (plane_flat)
+def plane_flat(sc, name, z, draw, **kw):
+    """depth.plane with the haze applied here and the result snapped to flat palette colours."""
+    from psl import depth as _d
+    amt = _d.haze_amount(sc, z) if kw.pop("haze", None) is None else 0.0
+    col = sc.pal.c(sc.depth_cfg["haze"])
+    con = sc.depth_cfg["contrast"]
+
+    tex = kw.pop("texture", True)
+
+    def wrapped(cv, t):
+        draw(cv, t)
+        if tex:
+            texture(cv)
+        if amt > 0:
+            cv.set(_d.apply_haze(cv.get(), col, amt, con))
+        snap(cv)
+    it = plane(sc, name, z, wrapped, haze=0.0, **kw)
+    sc.planes[-1]["haze"] = round(amt, 3)
+    return it
+
+
+# from acid-rain/local_archetypes/bk_ar_rain.py (_soften)
+def soften(arr, k):
+    """Out-of-focus look in pixel art: pull colours toward the layer's mean (less contrast, no hard highlights) and
+    grow the silhouette by one pixel with a faint halo. No alpha dither (it reads as a mesh)."""
+    if k <= 0.02:
+        return arr
+    a = arr.astype(np.float32)
+    m = a[..., 3] > 0
+    if not m.any():
+        return arr
+    mean = a[m, :3].mean(0)
+    a[..., :3] = np.where(m[..., None], a[..., :3] * (1 - 0.6 * k) + mean * 0.6 * k, a[..., :3])
+    halo = np.zeros_like(m)
+    for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+        halo |= np.roll(m, (dy, dx), (0, 1))
+    halo &= ~m
+    a[halo, :3] = mean
+    a[halo, 3] = 120 * k
+    return a
+
+
+# ====================================================================== library v1 additions
+OCC_SHARE = (0.08, 0.12)            # R24: the foreground occluder covers 8 to 12 % of the frame
+
+
+def _coverage(draw, sc):
+    """Share of the home view a draw(cv, t) covers at t = 0 (alpha > 127)."""
+    cv = sc.canvas()
+    draw(cv, 0.0)
+    a = np.array(cv.im)[sc.M:sc.M + sc.H, sc.M:sc.M + sc.W, 3]
+    return float((a > 127).mean()), a > 127
+
+
+def occluder(sc, kind="rock", corner="bl", share=0.10, avoid=(), seed=0, z=1.0, name="fg_occluder", draw=None):
+    """R24 foreground occluder: a dark element in a lower corner, sized to cover `share` of the frame (8 to 12 %) and
+    kept off every box in `avoid` (hero, caption, chips: (x0, y0, x1, y1) in home-view px; the caption safe zone is
+    always avoided). kind: 'rock' (sprites.rock), 'branch' (sprites.branch, top corners) or a custom draw(cv, t, w, h,
+    corner) that fills a w x h box anchored in the corner. Tries the other lower corner and smaller sizes before
+    giving up; returns the registered plane, with it['occluder'] = {'share', 'box', 'corner'}."""
+    from psl import sprites, style
+    share = min(max(share, OCC_SHARE[0]), OCC_SHARE[1])
+    avoid = list(avoid) + [style.SAFE["caption"]]
+    corners = ["tr"] if kind == "branch" else [corner] + [c for c in ("bl", "br") if c != corner]
+
+    def make(c, w, h):
+        if draw is not None:
+            return lambda cv, t: draw(cv, t, w, h, c)
+        if kind == "branch":                                   # fixed art entering from the top-right corner
+            return lambda cv, t: sprites.branch(cv, t)
+        return lambda cv, t: sprites.rock(cv, t, "left" if c in ("bl", "tl") else "right", w, h, sc.H + sc.M, seed,
+                                          spray=False)
+
+    best = None
+    for c in corners:
+        w, h = int(sc.W * 0.42), int(sc.H * 0.16)
+        for _ in range(14):
+            fn = make(c, w, h)
+            cov, m = _coverage(fn, sc)
+            ys, xs = np.where(m)
+            if xs.size == 0:
+                break
+            box = (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
+            clash = any(not (box[2] <= a[0] or a[2] <= box[0] or box[3] <= a[1] or a[3] <= box[1]) and
+                        m[max(0, int(a[1])):int(a[3]), max(0, int(a[0])):int(a[2])].any() for a in avoid)
+            if not clash and OCC_SHARE[0] <= cov <= OCC_SHARE[1]:
+                best = (fn, cov, box, c)
+                break
+            f = math.sqrt(share / max(cov, 1e-4))
+            if clash:
+                f = min(f, 0.85)
+            w, h = max(8, int(w * f)), max(6, int(h * f))
+        if best:
+            break
+    if best is None:
+        raise ValueError(f"occluder: no corner fits {share:.0%} of the frame clear of {len(avoid)} boxes")
+    fn, cov, box, c = best
+    it = plane(sc, name, z, fn, role="foreground", haze=0.0)
+    it["occluder"] = {"share": round(cov, 3), "box": box, "corner": c}
+    sc.info.setdefault("occluders", []).append(it["occluder"])
+    return it
+
+
+def ambient(sc, kind="motes", z=0.5, n=40, color="grey4", speed=(6.0, -2.0), seed=0, name="ambient", box=None):
+    """R22 ambient motion layer: something always moves. kind 'motes' (slow drifting particles), 'haze' (a soft band
+    sliding sideways) or 'rain' (sprites.rain at this depth). Registered as a non-static plane so every frame moves."""
+    from psl import sprites
+    rng = np.random.default_rng(seed)
+    x0, y0, x1, y1 = box or (-sc.M, int(sc.H * 0.22), sc.W + sc.M, sc.H + sc.M)
+    pts = rng.uniform((x0, y0), (x1, y1), (n, 2))
+    ph = rng.uniform(0, 2 * math.pi, n)
+    vx, vy = speed
+
+    def motes(cv, t):
+        for (px, py), p in zip(pts, ph):
+            x = x0 + (px - x0 + vx * t + 2 * math.sin(t * 0.7 + p)) % (x1 - x0)
+            y = y0 + (py - y0 + vy * t) % (y1 - y0)
+            cv.px(x, y, color, alpha=150 + int(80 * math.sin(t * 1.3 + p)))
+
+    def haze_band(cv, t):
+        for k in range(3):
+            yy = y0 + (y1 - y0) * (0.25 + 0.25 * k)
+            xx = x0 + ((vx * 2 * t + k * 90) % (x1 - x0 + 160)) - 80
+            cv.ellipse(xx, yy, 70, 6, color, alpha=40)
+
+    def rain(cv, t):
+        sprites.rain(cv, (x0, y0, x1, y1), n, 9, color, t, seed=seed)
+
+    fn = {"motes": motes, "haze": haze_band, "rain": rain}[kind]
+    it = plane(sc, name, z, fn, static=False, haze=0.0)
+    sc.info.setdefault("ambient", []).append(name)
+    return it
+
+
+def plane_ids(sc, t):
+    """Plane-id buffer at time t: (ids, planes). ids is an (H, W) int array holding, per screen pixel, the index into
+    planes of the nearest plane that covers it (alpha > 127), or -1. planes is the list of plane items (z order as
+    composed). depth_check reads each plane's own pixels through it, before compositing and the final grade."""
+    sc.cam = sc.camera_at(t)
+    sc.t, sc.f = t, int(round(t * sc.fps))
+    planes = [it for it in sc.items if it.get("kind") == "layer" and "z" in it]
+    ids = np.full((sc.H, sc.W), -1, np.int32)
+    layers = []
+    for i, it in enumerate(planes):
+        if it["static"]:
+            arr = it["arr"]
+        else:
+            cv = sc.canvas()
+            it["draw"](cv, t)
+            arr = np.array(cv.im)
+        iy, ix = sc._maps(it["depth"], it["drift"], t)
+        src = arr[iy][:, ix]
+        ids[src[..., 3] > 127] = i
+        layers.append(src)
+    return ids, planes, layers
+
+
+def save_plane_ids(sc, t, path):
+    """Write the plane-id buffer as a PNG beside a frame (one grey level per plane, legend in a .json)."""
+    import json
+    from PIL import Image
+    ids, planes, _ = plane_ids(sc, t)
+    lv = np.where(ids < 0, 0, 40 + (ids * 215 // max(1, len(planes) - 1))).astype(np.uint8)
+    Image.fromarray(lv).save(path)
+    legend = {int(40 + (i * 215 // max(1, len(planes) - 1))): p["name"] for i, p in enumerate(planes)}
+    Path_ = __import__("pathlib").Path
+    Path_(path).with_suffix(".json").write_text(json.dumps(legend, indent=1), encoding="utf-8")
+    return path
