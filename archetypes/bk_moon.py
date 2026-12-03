@@ -279,6 +279,7 @@ def build_hook(sc):
     sc.anchor("feet", (ax, gy))
     sc.anchor("earth", E, depth=0.0)
     sc.anchor("subject", (ax + 10, gy - 70))
+    sc.anchor("track", (ax + 10, gy - 70))                # the track camera follows the subject in this mode
     sc.anchor("finale", (ax + 30, gy - 90))
     sc.subject(lambda t: (ax - 26, gy - 130, ax + 28, gy + 2))
     sc.inside("astronaut", lambda t: (ax - 26, gy - 130, ax + 28, gy + 2), (0, hy, 270, 480))
@@ -447,6 +448,7 @@ def build_gravity(sc):
     sc.anchor("lane_l", (67, 260))
     sc.anchor("lane_r", (203, 260))
     sc.anchor("subject", (135, 260))
+    sc.anchor("track", (135, 260))                # the track camera follows the subject in this mode
     sc.subject(lambda t: (163, 126, 243, 206), parts=lambda t: [(56, 155, 78, 177), (163, 126, 243, 206),
                                                                    (32, top - 8, 102, hy + 2), (168, top - 8, 238, hy + 2)])
     sc.inside("balls", lambda t: (34, top - 6, 182, hy), (0, 100, 270, hy + 1))

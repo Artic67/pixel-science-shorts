@@ -209,3 +209,8 @@ def test_new_film_scaffold(tmp_path):
     stub = (d / "scene_stub.py").read_text(encoding="utf-8")
     assert "from psl import dataviz, depth, sprites, style" in stub
     compile(stub, "scene_stub.py", "exec")
+
+
+def test_split_counter_format():
+    from archetypes.bk_split_ab import fmt_value
+    assert [fmt_value(v) for v in (1.14e-5, 0.5, 10.0, 170000)] == ["0.00001", "0.50", "10.0", "170,000"]

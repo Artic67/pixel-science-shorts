@@ -29,6 +29,9 @@ class SpecError(ValueError):
     pass
 
 
+
+LEAD_S = 0.1          # R20: a caption's number or keyword lands within -0.15/+0.25 s of its spoken word
+
 def words(text):
     return re.findall(r"[A-Za-z0-9][A-Za-z0-9'’.,%°-]*", text)
 
@@ -198,7 +201,7 @@ def resolve(film, voice=None, fps=24, wpm=165.0):
                 start = t0
                 if "at" in c:
                     start = when(c["at"]) if not isinstance(c["at"], str) or _is_expr(c["at"], marks) else \
-                        a + (b - a) * (phrase_fraction(v, c["at"]) or 0.0) - 0.15
+                        a + (b - a) * (phrase_fraction(v, c["at"]) or 0.0) - LEAD_S
                 hi_nums = [n for w, hi in parse(c["text"]) if hi for n in number_tokens(w)]
                 spoken = []
                 for num in hi_nums:
@@ -210,9 +213,9 @@ def resolve(film, voice=None, fps=24, wpm=165.0):
                         spoken.append((num, a + (b - a) * f))
                 j = items.index(c)
                 if j > 0 and "at" not in c:                  # a later part arrives with its number, or evenly spaced
-                    start = spoken[0][1] - 0.25 if spoken else t0 + (t1 - t0) * j / len(items)
-                if spoken and spoken[0][1] - start > 0.4:
-                    start = spoken[0][1] - 0.4               # the whole phrase, number included, lands as it is said
+                    start = spoken[0][1] - LEAD_S if spoken else t0 + (t1 - t0) * j / len(items)
+                if spoken and spoken[0][1] - start > LEAD_S:
+                    start = spoken[0][1] - LEAD_S            # R20: the number lands 0.1 s before it is said
                 start = max(start, 0.0 if not caps else caps[-1]["t"] + 0.8)
                 reveal = start                               # no blank placeholders: a caption is never shown partly
                 caps.append({"t": start, "reveal": reveal, "text": c["text"], "voice": v["id"], "line_end": t1})

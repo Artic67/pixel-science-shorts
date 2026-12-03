@@ -19,6 +19,7 @@ PARAMS = {
     "mode": ("hook", "hook (stream into the body) or still"),
     "stream": (1.0, "share of the stream released 0..1 (animatable)"),
     "n": (36, "icons in the stream"),
+    "flow": ("in", "stream direction: in (converging on the body) or out (leaving it, sunlight)"),
     "limb": ("bl", "corner of the planet-limb occluder: bl or br"),
     "seed": (5, "layout seed"),
 }
@@ -104,9 +105,11 @@ def build(sc):
             if i / max(1, len(pts)) > rel:
                 continue
             u = (t * sp + i * 0.137) % 1.0
+            if sc.P("flow") == "out":                                   # leaving the body: run the path backwards
+                u = 1.0 - u
             x = x0 + (BX - x0) * u
             y = y0 + (BY - y0) * u
-            a = math.atan2(BY - y0, BX - x0)
+            a = math.atan2(BY - y0, BX - x0) + (math.pi if sc.P("flow") == "out" else 0.0)
             icon(cv, x, y, 1.0 + 0.6 * (1 - u), a)
     depth.plane(sc, "stream", 0.75, stream, static=False, role="subject")
 

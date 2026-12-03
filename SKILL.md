@@ -43,6 +43,29 @@ python KIT/scripts/keys.py list          # is OPENROUTER_API_KEY set?
   uses it on its own. Say in the final report which voice was used.
 - All commands below are `python KIT/scripts/psci.py <command>`; it re-runs itself inside the venv.
 
+## Library first (GRAPHICS_QA_RULES R18 to R25)
+
+Before stage 3, spend at most 20K tokens on the library: read `ASSETS.md` and look at `docs/ASSET_GALLERY.png`, then
+list in `run_notes.md` which library archetypes and primitives the film uses and which topic assets it needs.
+
+- **R18.** Scenes use `scripts/psl` (`style`, `depth`, `sprites`, `dataviz`, `fields`) and the library archetypes
+  (`bk_space`, `bk_storm`, `bk_split_ab`, `bk_field_ab`, `bk_industry`, `bk_hangar`, `bk_cutaway_panel`). Topic assets are
+  built from library primitives. A film session never edits the library: a fix goes into
+  `films/<slug>/proposals/<name>.md` with the patch.
+- **R19.** Every number on screen is declared in its scene: `"numbers": [{"text": "20X", "fact": "d2"}]`. The value must
+  equal the fact or one of its `display` forms. `psci.py numbers <film>` runs the gate (strict when `numbers_gate` is
+  true, which `psci.py new` sets); `check` and `build` run it too.
+- **R20.** Captions land within -0.15 to +0.25 s of the spoken word (gate `caption_word_timing`, needs
+  `scripts/bk_align.py`).
+- **R21.** Neighbouring scenes differ on at least two of location, scale, hue and camera move: `psci.py plan-check`.
+  Give scenes a `"plan": {"scale": "wide|medium|close|macro", "hue": "..."}` so the check can see them.
+- **R22.** Every library archetype carries an ambient motion layer (`depth.ambient`).
+- **R23.** A film that ends on an A/B sets `"ending": "hold"` in film.json: the last 1.0 s holds still and
+  `hold_ending` replaces `loop_seam`. Never write a film-local waiver.
+- **R24.** Foreground occluders come from `depth.occluder` (8 to 12 % of the frame, off the hero, caption and chips).
+- **R25.** `deliver` runs the independent reviewer (a headless session) when the review is stale and writes whether it
+  ran to `out/delivery_log.md` with the library version. `--manual-review` means a person reviewed the pack.
+
 ## /new "<topic or question>" [length] [mood]
 
 Run the stages in order. Each stage ends with its check; a failed check goes back to the stage that owns
@@ -51,7 +74,7 @@ reports them).
 
 | # | Stage | Who | Reads | Writes | Check |
 |---|---|---|---|---|---|
-| 0 | Open the film | you | the user's line | `films/<slug>/` | `psci.py new <slug> --topic "..."` |
+| 0 | Open the film | you | the user's line | `films/<slug>/` | `psci.py new <slug> --topic "..." [--ending loop|hold] [--palette water|windows|sun|storm]` |
 | 1 | Research | researcher subagent | `brief.json`, `roles/researcher.md` | `facts.json` | `psci.py check` (facts part) |
 | 2 | Script | writer subagent | `facts.json`, `roles/writer.md` | `script.json` | `psci.py check` (script part, after stage 3) |
 | 3 | Storyboard | art director subagent | `script.json`, `facts.json`, `psci.py catalog`, `roles/art_director.md` | `film.json` scenes | `psci.py check` |
@@ -104,7 +127,7 @@ Stage notes:
 
 ## Missing archetype
 
-Use the library first: `psci.py catalog` lists 8 archetypes with their subjects, params, cameras, anchors
+Use the library first: `ASSETS.md` and `psci.py catalog` list the archetypes with their subjects, params, cameras, anchors
 and simulation values. Only when no archetype and no subject can show the mechanism:
 
 1. Read `references/new-archetype.md` and `KIT/archetypes/__init__.py` (the contract, 30 lines).
@@ -114,6 +137,22 @@ and simulation values. Only when no archetype and no subject can show the mechan
 3. Add `KIT/tests/test_bk_<name>.py` (copy `tests/test_archetypes.py` as the pattern) and run
    `python -m pytest KIT/tests -q`.
 4. Note the new archetype in `run_notes.md`.
+
+## Consolidation (kit sessions only)
+
+Film sessions leave proposals; a consolidation session merges them into the library. The owner's prompt for that
+session lives outside the repository and is never copied in or committed.
+
+1. Commit a baseline and tag it; back up the films folder; work on a branch.
+2. For each proposal or film-local helper that is generic, move it into `scripts/psl` verbatim, import it from the
+   film, and move the film's original file to `films/<slug>/_pre_consolidation/`. Never delete a film file and never
+   overwrite a delivered `out/film.mp4`.
+3. Regression: `python scripts/regress_frames.py render <film> before` before the change, `... after` after it, then
+   `... compare <film> before after` (mean diff at most 2, worst 16x16 block at most 30). Frames go to
+   `films/<slug>/out_regress/`.
+4. Every new function gets a docstring and a test; run `pytest tests -q`, `scripts/gen_docs.py` and
+   `scripts/gen_assets.py`; bump `style.LIB_VERSION`.
+5. Merge into `main` and tag only when the tests, the regression frames and a smoke film pass every gate.
 
 ## Files of a film
 

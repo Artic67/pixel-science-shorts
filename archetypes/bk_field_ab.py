@@ -54,7 +54,7 @@ def build(sc):
         style.blotch(cv, (-48, 100, 318, 528), (pal["base"][1], pal["base"][2]), seed=5, scale=9, thresholds=(0.62,))
     depth.plane(sc, "wall", 0.0, wall, role="backdrop", haze=0)
     depth.plane(sc, "shelf", 0.3, lambda cv, t: [cv.rect(x, 130, 1, 330, pal["base"][3]) for x in range(-40, 330, 40)], role="far")
-    depth.plane(sc, "panels", 0.5, lambda cv, t: (dataviz.backdrop_panel(cv, 6, Y0 - 8, 132, Y0 + FH + 8),
+    depth.plane_flat(sc, "panels", 0.5, lambda cv, t: (dataviz.backdrop_panel(cv, 6, Y0 - 8, 132, Y0 + FH + 8),
                                                    dataviz.backdrop_panel(cv, 138, Y0 - 8, 264, Y0 + FH + 8)), role="mid")
 
     def maps(cv, t):

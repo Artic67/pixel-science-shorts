@@ -16,6 +16,7 @@ import numpy as np
 from psl.font import font
 
 NAME = "bk_night_booth"
+KEY = "dark"            # night scene: checked against the dark-key brightness floors (refkit.DARK_KEY)
 DOC = ("Original night-shift security booth (violet walls, checker floor, warm lamp, CRT glow) and the arithmetic of "
        "its battery. Modes: booth (wide booth, two doorways with steel slabs, desk, CRT, fan, wall clock, power panel "
        "or milestone plan), meters (two battery cells draining by the power model), switch (usage bars and a spare "

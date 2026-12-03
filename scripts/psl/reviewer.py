@@ -56,7 +56,11 @@ def run(film_dir, log=print, timeout=TIMEOUT_S):
     except OSError as e:
         return False, f"reviewer unavailable: {e}"
     if r.returncode != 0:
-        return False, f"reviewer unavailable: claude exited {r.returncode}: {(r.stderr or r.stdout)[-200:]}"
+        lines = [ln.strip() for ln in ((r.stdout or "") + "\n" + (r.stderr or "")).splitlines() if ln.strip()]
+        key = [ln for ln in lines if any(w in ln.lower() for w in ("usage", "credit", "limit", "error", "denied", "auth"))
+               and "sign-in ends" not in ln.lower()]
+        why = (key or lines or ["no output"])[-1][:200]
+        return False, f"reviewer unavailable: claude exited {r.returncode}: {why}"
     if stale(d):
         return False, "reviewer ran but did not write both review files for the current pack"
     return True, f"independent reviewer ran (headless claude) on pack {pack}"

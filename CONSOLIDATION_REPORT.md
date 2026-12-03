@@ -1,13 +1,18 @@
 # Kit consolidation report (library v1.0.0)
 
-Status: **partial. The work stopped at the 400K token ceiling, at the end of Phase D.** Everything is on the pushed
-branch `consolidation`. It is **not merged into `main`**, and the tag `library-v1` was not created, because the smoke
-film (Phase G) was not built. The prompt makes the merge conditional on the smoke film passing every gate.
+Status: **complete.** Phases A to G are done. `consolidation` was fast-forwarded into `main` and tagged `library-v1`;
+both are pushed. The merge conditions held: the full test suite passes (377 passed, 0 failed), all 51 regression
+frames are byte-identical, and the smoke film passes 58 of 58 gates.
+
+Two things did not run as designed, both because the account's Claude usage credits ran out during Phase F:
+- the live fresh-session import test (`claude -p`), and
+- the independent reviewer for the smoke film. Its delivery is marked best-effort and says so in
+  `out/delivery_log.md`.
 
 ## 1. Where the kit loads from
 - `%USERPROFILE%\.claude\skills\pixel-science-shorts` is a **junction** to `E:\ClaudeVideo\pixel-science-shorts`, so
   every edit here is live in the loaded skill. No copy needed updating.
-- Claude reads `SKILL.md` (and `AGENTS.md`). The kit root has no `CLAUDE.md` yet; that is Phase F, not done.
+- Claude reads `SKILL.md` (and `AGENTS.md`). The kit root now has a `CLAUDE.md` (Phase F, section 8).
 
 ## 2. Rules files
 - `GRAPHICS_QA_RULES.md`: the kit-root copy (v3, 2026-12-03 18:46) was kept. The copies in the film folders are v2.
@@ -18,7 +23,8 @@ film (Phase G) was not built. The prompt makes the merge conditional on the smok
 - Baseline commit `ffa6723` on `bk-magnet-lab`. The tag `pre-consolidation` is pushed.
 - The 5 unpushed `bk-magnet-lab` commits were rewritten (before any push) to drop Co-Authored-By trailers. No pushed
   commit carries an attribution line (`git log --remotes` grep = 0).
-- Branch `consolidation` holds the Phase B, C and D commits; all are pushed.
+- Branch `consolidation` holds the Phase B to G commits; all are pushed. `main` was fast-forwarded to it (main had no
+  commits of its own), so `main` now also carries the 5 bk_magnet_lab commits the baseline sits on. Tag `library-v1`.
 - Secrets check before every commit: no `.env`, keys or tokens are tracked. `.claude/settings.local.json` is in `.gitignore`.
 - Backups:
   - `E:\ClaudeVideo\kit_backups\films-pre-consolidation\films` (6146 files, 3,571,087,799 B, verified).
@@ -64,9 +70,9 @@ film (Phase G) was not built. The prompt makes the merge conditional on the smok
 | 9 | deliver runs a headless reviewer when the review is stale and writes whether it ran to out/delivery_log.md; `--manual-review` means a person | psl.reviewer, psci deliver | test_reviewer_unavailable |
 | 10 | `psci.py new` scaffold (ending, palette, numbers_gate, proposals/, scene_stub.py) | psci.py | test_new_film_scaffold |
 
-## 7. Film migration and regression (Phase E, partial)
-- All four films import the library. 51 regression frames were rendered before and after the migration: **51/51
-  byte-identical** (mean 0.0, max block 0.0).
+## 7. Film migration and regression (Phase E)
+- All four films import the library. 51 regression frames were rendered before the migration and again after the
+  last library change (tag `final`): **51/51 byte-identical** (mean 0.0, max block 0.0).
   - game-water: 8 frames; sun-bombs: 14; airplane-windows: 13; acid-rain: 16.
   - The frames are in `films\<slug>\out_regress\`.
 - airplane-windows and acid-rain now declare `"ending": "hold"`, and their loop-rule waiver was removed from
@@ -82,21 +88,62 @@ film (Phase G) was not built. The prompt makes the merge conditional on the smok
 - Full film gate runs were not repeated: they need full re-renders, which the prompt forbids without the owner's
   approval.
 
-## 8. Tests
-- Full suite: **373 passed, 2 failed** (both pre-existing: bk_night_booth detail floor, bk_moon camera setup). Before consolidation the suite had 3 failures: bk_night_booth
-  detail floor, bk_moon camera setup and a stale archetype doc (now regenerated).
+## 8. Docs and import test (Phase F)
+- Kit `CLAUDE.md` imports `@GRAPHICS_QA_RULES.md`, `@SHORTS_VIRALITY_RECOMMENDATIONS.md` and `@ASSETS.md` (about
+  57 KB together). It also lists the working rules: library first, proposals instead of library edits, prompts outside
+  the repository, no attribution lines.
+- `SKILL.md` (200 lines) gains:
+  - "Library first": a 20K-token library step before the storyboard, and rules R18 to R25 in short form, with the
+    film.json fields (`numbers`, `plan`, `ending`).
+  - The `psci.py new` flags.
+  - "Consolidation (kit sessions only)": baseline, verbatim moves to `_pre_consolidation`, regression frames, tests,
+    version bump, and merge only when the smoke film passes.
+- Import test:
+  - All three `@` paths resolve.
+  - The live check, a fresh `claude -p` asked to quote R23, the topic gate and `depth.occluder` with tools disabled,
+    **could not run**: the CLI answered "You're out of usage credits".
+  - Repeat it once credits return; the command is in section 10.
 
-## 9. What remains
-1. **Phase F**:
-   - A kit `CLAUDE.md` with `@GRAPHICS_QA_RULES.md`, `@SHORTS_VIRALITY_RECOMMENDATIONS.md` and `@ASSETS.md`.
-   - SKILL.md updates: the film procedure, rules R18, R19 and R23, the consolidation procedure, and a note that
-     prompts live outside the repo.
-   - The fresh-session import test.
-2. **Phase G**: `films/library-smoke`, about 12 s: bk_space, then bk_storm, then bk_split_ab with the hold ending and a
-   Kokoro placeholder voice. Then merge into `main`, tag `library-v1` and push, but only if every test, the regression
-   frames and all smoke-film gates pass.
-3. Library cleanup:
-   - Haze order on bk_industry and bk_cutaway_panel; more occlusions in bk_hangar.
-   - Hangar door detail, the split_ab desk look, and the cutaway sky and clouds.
-   - Docstrings for the 22 undocumented functions; gallery tiles for single primitives.
-4. The two pre-existing test failures (bk_night_booth detail floor, bk_moon camera setup).
+## 9. Smoke film (Phase G)
+- **Film:** `E:\ClaudeVideo\films\library-smoke`, 13.5 s, Kokoro voice (placeholder).
+  - **s1 `bk_space`:** the Sun, with a stream flowing out (new `flow: out` param) and the limb occluder.
+  - **s2 `bk_storm`:** rain and a lightning strike over a town; the new `distance_m` param declares the 3.4 km
+    distance.
+  - **s3 `bk_split_ab`:** LIGHT 0.00001 s vs THUNDER 10 s on one log scale, with the hold ending.
+- **Result:** `check` ok (script, plan R21, numbers R19). The full build passes **58 of 58** gates, including
+  `hold_ending`, `caption_word_timing` (forced alignment with bk_align.py) and `numbers`. Audio is -14.1 LUFS.
+- **Delivery:** `out/film.mp4` was delivered with `--best-effort`. `deliver` started the headless reviewer (fix 9); the
+  reviewer could not run (out of credits), and `out/delivery_log.md` records that, with library v1.0.0.
+- **Facts:** speed of light (BIPM), speed of sound 343 m/s (NASA Glenn), the astronomical unit (IAU 2012), and
+  computed travel times. The source pages were not re-fetched in this session; check them before any upload.
+- **Kit fixes the smoke film forced:**
+  - Captions now land 0.1 s before their number (`spec.LEAD_S`), not 0.4 s. This completes fix 5: the timeline
+    follows R20, not only the gate.
+  - `motion_floor` exempts the final hold (R22).
+  - `bk_split_ab`:
+    - dark plates behind chips, so the text keeps 4.5:1 contrast on any wall (G39);
+    - full-size LOG SCALE chip and unlabelled decade ticks;
+    - graph-paper detail, and flat (snapped) backdrop panels, so the haze leaves no stray dither;
+    - a short gradient band; the `push_hold` and `locked` cameras;
+    - a counter format for tiny values.
+  - `bk_space` gets `flow`; `bk_storm` gets `distance_m`.
+  - `reviewer.run` reports the real CLI error.
+
+## 10. Tests and remaining work
+- **Full suite: 377 passed, 0 failed.** The 2 failures that predate this work are fixed:
+  - bk_moon: modes without a `track` anchor now alias it to the subject.
+  - bk_night_booth: declares the dark key, like the other night archetypes.
+- New tests: `tests/test_library_v1.py` (27).
+- Remaining:
+  1. **Repeat the import test** once credits return (in the kit folder):
+     `claude -p "Answer from loaded context only, no tools: quote R23, the mandatory TOPIC GATE item, and the signature of depth.occluder."`
+  2. **Run the independent reviewer on the smoke film:**
+     `psci.py deliver E:\ClaudeVideo\films\library-smoke` (it starts the reviewer when the review is stale).
+  3. **Library cleanup:**
+     - haze order on bk_industry and bk_cutaway_panel, and more occlusions in bk_hangar;
+     - hangar door detail, the split_ab desk look, the cutaway sky;
+     - docstrings for 22 functions, and gallery tiles for single primitives.
+  4. **sun-bombs:** declare the far sun and glow planes emissive, and fix the hand-placed foregrounds (section 7).
+  5. **Claude sign-in:** the CLI says it expires between 2026-12-09 and 2026-12-12. The deliver-time reviewer needs
+     `claude auth login` or `claude setup-token` before then.
+  6. **Owner check:** the acid-rain facts change (section 7).

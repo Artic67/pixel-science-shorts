@@ -394,6 +394,7 @@ Values: `released`
 | `mode` | `"hook"` | hook (stream into the body) or still |
 | `stream` | `1.0` | share of the stream released 0..1 (animatable) |
 | `n` | `36` | icons in the stream |
+| `flow` | `"in"` | stream direction: in (converging on the body) or out (leaving it, sunlight) |
 | `limb` | `"bl"` | corner of the planet-limb occluder: bl or br |
 | `seed` | `5` | layout seed |
 
@@ -401,7 +402,7 @@ Values: `released`
 
 Split-screen A/B on one log scale: two extruded log bars grow (grow 0..1) to a_value and b_value between lo and hi, live counters in chips, labels at the top of each half, a shared LOG SCALE axis on the divider, textured backdrop, desk-edge occluder.
 
-Cameras: `push`, `settle`, `truck`
+Cameras: `locked`, `push`, `push_hold`, `settle`, `truck`
 
 Anchors: `subject`, `a_bar`, `b_bar`, `axis`
 
@@ -435,6 +436,7 @@ Values: `flash`
 | `rain` | `1.0` | rain density 0..1 (animatable) |
 | `houses` | `7` | buildings in the town row |
 | `seed` | `3` | layout seed |
+| `distance_m` | `0.0` | distance to the bolt in metres when a caption cites it (declared as a symbolic size) |
 
 ## bk_sun_interior
 

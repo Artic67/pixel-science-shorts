@@ -108,7 +108,7 @@ def test_caption_numbers_follow_measured_words(tmp_path):
     _, meas = spec.resolve(film, psci.with_alignment(reg, tmp_path))
     assert est["cues"][0]["spoken_t"] == pytest.approx(0.2 + 5.0 * line["text"].index("0.45") / len(line["text"]), abs=0.01)
     assert meas["cues"][0]["spoken_t"] == pytest.approx(2.75)
-    assert meas["captions"][0]["t"] == pytest.approx(2.75 - 0.4, abs=0.01)
+    assert meas["captions"][0]["t"] == pytest.approx(2.75 - spec.LEAD_S, abs=0.01)   # R20: lands 0.1 s before the word
     changed = {"v1": {"dur": 5.3, "lead": 0.0, "trail": 0.0}}
     _, stale = spec.resolve(film, psci.with_alignment(changed, tmp_path))
     assert "aligned" not in psci.with_alignment(changed, tmp_path)["v1"]

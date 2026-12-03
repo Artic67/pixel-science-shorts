@@ -121,6 +121,8 @@ def g_motion_floor(c):
             d[cut - 1] = np.nan
     win = c.fps
     floor = c.p["motion"]["mad_floor"]
+    if c.film.get("ending", "loop") == "hold":                     # R22: the final hold is meant to be still
+        d = d[:max(win, len(d) - int(round(HOLD_S * c.fps)))]
     low = []
     for s in range(0, len(d) - win + 1, win // 2):
         v = float(np.nanmean(d[s:s + win]))

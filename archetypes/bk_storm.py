@@ -20,6 +20,7 @@ PARAMS = {
     "rain": (1.0, "rain density 0..1 (animatable)"),
     "houses": (7, "buildings in the town row"),
     "seed": (3, "layout seed"),
+    "distance_m": (0.0, "distance to the bolt in metres when a caption cites it (declared as a symbolic size)"),
 }
 CAMERAS = {
     "push": [{"f0": 0, "f1": 1, "from": {"x": 0, "y": 8, "zoom": 1.0}, "to": {"x": 6, "y": -4, "zoom": 1.12}, "ease": "inout"}],
@@ -138,4 +139,6 @@ def build(sc):
     sc.secondary("rain fall", "cloud drift", "flash")
     sc.event(sc.dur * 0.0, "storm")
     sc.info["sim"] = "visual only"
+    if sc.P("distance_m"):                                          # scale_honesty: the cited distance is declared
+        sc.size("bolt distance", float(sc.P("distance_m")), GY - 200, plane="distance")    # its own plane: no scale clash
     depth.finish(sc)
