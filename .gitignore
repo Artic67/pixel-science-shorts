@@ -30,3 +30,6 @@ scratch/
 probes/
 probe_out/
 tmp/
+
+# local Claude Code settings
+.claude/settings.local.json
