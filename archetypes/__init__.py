@@ -48,6 +48,9 @@ def build_scene(spec, pal, film_seed=0, fps=24, size=(270, 480)):
     mod.build(sc)
     refkit.apply_scene(sc)                         # kit options: ambient layers, stepped glow, zoom macro
     sc.set_camera(sc.spec.get("camera"))
+    if sc.info.get("occluders"):                   # library v1: size occluders under the scene's own camera (R24)
+        from psl import depth as _depth
+        _depth.finalize(sc)
     for trk in sc.tracks.values():
         for kt in trk.times()[1:]:
             sc.event(kt, "motion key")

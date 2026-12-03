@@ -984,6 +984,8 @@ def sky_bands(cv, pal, hy, bands=("grey4", "grey4", "grey4", "cream1"), sun=(200
     a[y0:y0 + len(rows), :, :3] = blk.astype(np.uint8)
     a[y0:y0 + len(rows), :, 3] = 255
     cv.set(a)
+    if sun is None:                                   # library v1: a dithered gradient without a sun disc
+        return
     sx, sy = sun
     cv.ellipse(sx, sy, 16, 16, "cream1")
     cv.ellipse(sx, sy, 10, 10, "white")

@@ -69,9 +69,11 @@ def fog_rows(rgb, fog, color_rgb):
 
 
 def plane(sc, name, z, draw, static=True, twos=False, haze=None, ground_y=None, group=None, role=None,
-          drift=(0.0, 0.0), k=None):
+          drift=(0.0, 0.0), k=None, emissive=False):
     """Register a layer as a depth plane. haze: None follows z; a number fixes it (0 for a plane that hazes
-    itself per pixel). role: 'backdrop', 'far', 'mid', 'subject', 'foreground' or 'ui' (ui is skipped by tests)."""
+    itself per pixel). role: 'backdrop', 'far', 'mid', 'subject', 'foreground' or 'ui' (ui is skipped by tests).
+    emissive: a light source (sun disc, lamp, explosion); depth_check leaves it out of the haze order (R12 is about
+    reflected light)."""
     cfg = getattr(sc, "depth_cfg", None) or setup(sc)
     amt = haze_amount(sc, z) if haze is None else float(haze)
     col = sc.pal.c(cfg["haze"])
@@ -86,8 +88,8 @@ def plane(sc, name, z, draw, static=True, twos=False, haze=None, ground_y=None, 
     if role is None:
         role = ("foreground" if z >= 0.95 else "subject" if z >= cfg["subject_z"] - 0.01 else
                 "mid" if z >= 0.45 else "far" if z >= 0.2 else "backdrop")
-    it.update({"z": float(z), "k": kk, "haze": amt, "ground_y": ground_y, "group": group, "role": role,
-               "raw_draw": draw})
+    it.update({"z": float(z), "k": kk, "haze": amt, "haze_rgb": col, "ground_y": ground_y, "group": group, "role": role,
+               "raw_draw": draw, "emissive": bool(emissive)})
     sc.planes.append({"name": name, "z": float(z), "k": kk, "haze": round(amt, 3), "role": role,
                       "ground_y": ground_y})
     return it
@@ -155,6 +157,13 @@ def plane_flat(sc, name, z, draw, **kw):
         snap(cv)
     it = plane(sc, name, z, wrapped, haze=0.0, **kw)
     sc.planes[-1]["haze"] = round(amt, 3)
+
+    def raw(cv, t):                                  # the same plane without haze: depth_check measures the difference
+        draw(cv, t)
+        if tex:
+            texture(cv)
+        snap(cv)
+    it["raw_draw"], it["haze"], it["haze_rgb"] = raw, amt, col
     return it
 
 
@@ -213,7 +222,7 @@ def occluder(sc, kind="rock", corner="bl", share=0.10, avoid=(), seed=0, z=1.0, 
     best = None
     for c in corners:
         w, h = int(sc.W * 0.42), int(sc.H * 0.16)
-        for _ in range(14):
+        for _ in range(24):
             fn = make(c, w, h)
             cov, m = _coverage(fn, sc)
             ys, xs = np.where(m)
@@ -225,19 +234,51 @@ def occluder(sc, kind="rock", corner="bl", share=0.10, avoid=(), seed=0, z=1.0, 
             if not clash and OCC_SHARE[0] <= cov <= OCC_SHARE[1]:
                 best = (fn, cov, box, c)
                 break
-            f = math.sqrt(share / max(cov, 1e-4))
-            if clash:
-                f = min(f, 0.85)
-            w, h = max(8, int(w * f)), max(6, int(h * f))
+            if clash:                                  # lower and wider: keep the area, leave the boxes above
+                w, h = min(int(w * 1.18), sc.W + 2 * sc.M), max(6, int(h * 0.82))
+            else:
+                f = math.sqrt(share / max(cov, 1e-4))
+                w, h = max(8, int(w * f)), max(6, int(h * f))
         if best:
             break
     if best is None:
         raise ValueError(f"occluder: no corner fits {share:.0%} of the frame clear of {len(avoid)} boxes")
     fn, cov, box, c = best
     it = plane(sc, name, z, fn, role="foreground", haze=0.0)
-    it["occluder"] = {"share": round(cov, 3), "box": box, "corner": c}
+    it["occluder"] = {"share": round(cov, 3), "box": box, "corner": c, "target": share}
+    it["occ_make"], it["occ_wh"] = (lambda w_, h_, c_=c: make(c_, w_, h_)), (w, h)
     sc.info.setdefault("occluders", []).append(it["occluder"])
     return it
+
+
+def _cov_cam(sc, it, t):
+    sc.cam = sc.camera_at(t)
+    iy, ix = sc._maps(it["depth"], it["drift"], t)
+    return float((it["arr"][iy][:, ix][..., 3] > 127).mean())
+
+
+def finalize(sc):
+    """Called by build_scene after the camera is set: rescale every occluder so it covers its target share at 60 % of
+    the scene under the scene's camera (a push-in or a truck moves the k = 1.6 foreground out of frame)."""
+    t = sc.dur * 0.6
+    for it in sc.items:
+        if "occ_make" not in it:
+            continue
+        w, h = it["occ_wh"]
+        target = it["occluder"]["target"]
+        for _ in range(10):
+            cov = _cov_cam(sc, it, t)
+            if OCC_SHARE[0] <= cov <= OCC_SHARE[1]:
+                break
+            f = math.sqrt(target / max(cov, 1e-4))
+            w, h = max(8, int(w * f)), max(6, int(h * f))
+            fn = it["occ_make"](w, h)
+            cv = sc.canvas()
+            fn(cv, 0.0)
+            it["arr"], it["draw"], it["raw_draw"] = np.array(cv.im), fn, fn
+        it["occ_wh"] = (w, h)
+        it["occluder"]["share_cam"] = round(_cov_cam(sc, it, t), 3)
+    sc.cam = sc.camera_at(0.0)
 
 
 def ambient(sc, kind="motes", z=0.5, n=40, color="grey4", speed=(6.0, -2.0), seed=0, name="ambient", box=None):

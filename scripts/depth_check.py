@@ -30,14 +30,18 @@ from psl.palette import Palette  # noqa: E402
 
 def _sat_lum(rgb, mask=None):
     """Mean saturation and local contrast (mean absolute luminance step to the right and down neighbour, inside
-    the mask): far planes lose detail and contrast (R12), while a smooth sky gradient scores low."""
+    the mask): far planes lose detail and contrast (R12), while a smooth sky gradient scores low.
+
+    Saturation is chroma, (max - min) / 255, not the HSV ratio (max - min) / max: the HSV ratio is high for
+    near-black colours (navy scores 0.6, as much as a lit orange disc), so a dark star field was ranked as the most
+    saturated plane in every sun-bombs scene although the haze had been applied correctly (kit fix 2)."""
     if mask is None:
         mx, mn = rgb.max(-1), rgb.min(-1)
-        sat = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
+        sat = (mx - mn) / 255.0
         lum = rgb @ np.array([0.2126, 0.7152, 0.0722], np.float32)
         return float(sat.mean()), float(lum.std())
     mx, mn = rgb.max(-1), rgb.min(-1)
-    sat = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
+    sat = (mx - mn) / 255.0
     lum = rgb @ np.array([0.2126, 0.7152, 0.0722], np.float32)
     dx = np.abs(lum[:, 1:] - lum[:, :-1])[mask[:, 1:] & mask[:, :-1]]
     dy = np.abs(lum[1:] - lum[:-1])[mask[1:] & mask[:-1]]
@@ -59,6 +63,27 @@ def _plane_screen(sc, it, t):
     return src[..., :3].astype(np.float32), src[..., 3] > 127
 
 
+def _haze_share(sc, it, t, rgb, m):
+    """(share, keep) for one plane: share = 1 - |hazed - haze| / |raw - haze| (mean over the visible pixels), keep =
+    luminance spread (std) hazed / raw. (None, None) when the plane has no un-hazed draw or no haze colour."""
+    raw_draw, hc = it.get("raw_draw"), it.get("haze_rgb")
+    if raw_draw is None or hc is None or not m.any():
+        return None, None
+    cv = sc.canvas()
+    raw_draw(cv, t)
+    iy, ix = sc._maps(it["depth"], it["drift"], t)
+    raw = np.array(cv.im)[iy][:, ix][..., :3].astype(np.float32)
+    hc = np.asarray(hc, np.float32)[:3]
+    d_raw = np.abs(raw[m] - hc).sum(-1).mean()
+    d_hz = np.abs(rgb[m] - hc).sum(-1).mean()
+    share = 0.0 if d_raw < 1e-3 else float(np.clip(1 - d_hz / d_raw, 0, 1))
+    wl = np.array([0.2126, 0.7152, 0.0722], np.float32)          # R12 "luminance spread": std, robust to the
+    l_raw = float((raw[m] @ wl).std())                             # stair steps a palette snap adds after haze
+    l_hz = float((rgb[m] @ wl).std())
+    keep = None if l_raw < 2.0 else round(float(min(1.5, l_hz / l_raw)), 3)   # a flat plane has no contrast to lose
+    return round(share, 3), keep
+
+
 def check_scene(sc, pal):
     planes = [it for it in sc.items if it.get("kind") == "layer" and "z" in it and it.get("role") != "ui"]
     res = {"id": sc.id, "planes": len(planes), "names": [f"{it['name']}@{it['z']:.2f}" for it in planes]}
@@ -78,10 +103,17 @@ def check_scene(sc, pal):
     # R12 haze, R13 foreground, R16 occlusion at 60% of the scene
     t = sc.dur * 0.6
     sc.t, sc.f = t, int(t * sc.fps)
+    from psl import depth as _depth
+    ids, id_planes, id_layers = _depth.plane_ids(sc, t)       # plane-id buffer: who is visible where, before compositing
+    own = {p["name"]: (id_layers[i], ids == i) for i, p in enumerate(id_planes)}
     masks, haze = {}, []
     for it in planes:
-        rgb, m = _plane_screen(sc, it, t)
-        masks[it["name"]] = (it["z"], m, it["role"])
+        src, visible = own[it["name"]]
+        masks[it["name"]] = (it["z"], src[..., 3] > 127, it["role"])   # full coverage: occlusion and fg share
+        rgb = src[..., :3].astype(np.float32)
+        m = visible                                           # haze: only the pixels this plane shows on screen
+        if it.get("emissive"):                                # a light source (sun disc, lamp) is not hazed
+            continue
         box = sc.depth_cfg.get("measure_box")
         if box:                                    # e.g. the lush half of a split screen
             m = m.copy()
@@ -105,21 +137,25 @@ def check_scene(sc, pal):
             continue
         q = pal.to_rgb(pal.quantize(rgb, dither=False)).astype(np.float32)
         s, l = _sat_lum(q, m)
-        haze.append((it["z"], it["name"], round(s, 3), round(l, 1)))
+        share, keep = _haze_share(sc, it, t, rgb, m)
+        haze.append((it["z"], it["name"], round(s, 3), round(l, 1), share, keep, it["role"]))
     haze.sort()
+    # R12 from the plane-id buffer (kit fix 2): each plane's visible pixels against the same plane drawn without haze.
+    # share = how far the plane moved toward the haze colour (0 none, 1 all the way); keep = local contrast kept.
+    # Farther planes must carry at least as much haze and keep no more contrast than nearer ones. The backdrop is the
+    # atmosphere itself and is not ranked; far planes (z <= 0.3) must show visible haze (share >= 0.2).
     by_z = {}
-    for z, _, s, l in haze:                       # planes sharing a depth are averaged
-        by_z.setdefault(z, []).append((s, l))
+    for z, _, s, l, sh, kp, role in haze:          # planes sharing a depth are averaged
+        if role != "backdrop" and sh is not None:
+            by_z.setdefault(z, []).append((sh, kp))
     zs = sorted(by_z)
-    sat = [float(np.mean([a for a, _ in by_z[z]])) for z in zs]
-    lum = [float(np.mean([b for _, b in by_z[z]])) for z in zs]
-    sub = [s for z, s in zip(zs, sat) if z >= sc.depth_cfg["subject_z"] - 0.01]
-    sub_s = max(sub) if sub else max(sat or [1])
-    far_ok = all(s <= 0.6 * sub_s + 1e-6 for z, s in zip(zs, sat) if z <= 0.3)
-    order_sat = all(sat[i] <= sat[i + 1] + 0.02 for i in range(len(sat) - 1))
-    order_lum = all(lum[i] <= lum[i + 1] + 1.0 for i in range(len(lum) - 1))
-    res["haze"] = haze
-    res["haze_ok"] = bool(order_sat and order_lum and far_ok and res.get("span_ok", True))
+    sh = [float(np.mean([a for a, _ in by_z[z]])) for z in zs]
+    kp = [float(np.mean([b for _, b in by_z[z] if b is not None])) for z in zs if any(b is not None for _, b in by_z[z])]
+    order_share = all(sh[i] + 0.05 >= sh[i + 1] for i in range(len(sh) - 1))
+    order_keep = all(kp[i] <= kp[i + 1] + 0.08 for i in range(len(kp) - 1))
+    far_ok = all(s_ >= 0.2 for z, s_ in zip(zs, sh) if z <= 0.3)
+    res["haze"] = [h[:6] for h in haze]
+    res["haze_ok"] = bool(order_share and order_keep and far_ok and res.get("span_ok", True))
     fg = [m for (z, m, r) in masks.values() if r == "foreground"]
     cover = float(np.logical_or.reduce(fg).mean()) if fg else 0.0
     res["fg"] = round(cover * 100, 1)
@@ -188,7 +224,7 @@ def main():
     print(table(rows))
     if a.verbose:
         for r in rows:
-            print(r["id"], "haze:", r.get("haze"), "span:", r.get("span"), "occl:", r.get("occl_list"))
+            print(r["id"], "haze (z, name, chroma, contrast, share, keep):", r.get("haze"), "span:", r.get("span"), "occl:", r.get("occl_list"))
     if a.json:
         Path(a.json).write_text(json.dumps(rows, indent=1), encoding="utf-8")
     sys.exit(0 if all(r["ok"] for r in rows) else 1)

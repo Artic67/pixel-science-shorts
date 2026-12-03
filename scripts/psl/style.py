@@ -238,3 +238,22 @@ def boxes_overlap(a, b, pad=0):
 def in_safe(box, zone):
     z = SAFE[zone]
     return box[0] >= z[0] and box[1] >= z[1] and box[2] <= z[2] and box[3] <= z[3]
+
+
+def dither_gradient(cv, y0, y1, colors, x0=None, x1=None):
+    """Linear vertical gradient through palette colours with 4 x 4 ordered dither (house rule: no smooth ramps)."""
+    a = cv.get()
+    H, Wc = a.shape[:2]
+    r0, r1 = max(0, int(y0 + cv.oy)), min(H, int(y1 + cv.oy))
+    c0 = 0 if x0 is None else max(0, int(x0 + cv.ox))
+    c1 = Wc if x1 is None else min(Wc, int(x1 + cv.ox))
+    if r1 <= r0 or c1 <= c0:
+        return
+    cols = np.stack([np.array(cv.pal.c(c)[:3], np.float32) for c in colors])
+    u = (np.arange(r0, r1) - r0) / max(1, r1 - r0 - 1)
+    pos = u * (len(colors) - 1)
+    th = bayer(r1 - r0, c1 - c0, r0, c0)
+    lev = np.clip(np.floor(pos[:, None] + th), 0, len(colors) - 1).astype(int)
+    a[r0:r1, c0:c1, :3] = cols[lev].astype(np.uint8)
+    a[r0:r1, c0:c1, 3] = 255
+    cv.set(a)
