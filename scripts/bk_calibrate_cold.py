@@ -280,7 +280,9 @@ def claude(prompt, files=(), tools="", model="opus", timeout=600):
     u = d.get("usage") or {}
     tok = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens",
                                              "output_tokens"))
-    return d.get("result") or "", {"tokens": tok, "turns": d.get("num_turns")}
+    ctx = [sum(int(it.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+           + int(it.get("output_tokens") or 0) for it in u.get("iterations") or []]
+    return d.get("result") or "", {"tokens": tok, "peak_context": max(ctx) if ctx else tok, "turns": d.get("num_turns")}
 
 
 def parse_json(text):
@@ -447,7 +449,8 @@ def feed_prompt(role, pdir, mode):
     files = []
     if mode == "B":
         files = [pdir / n for n in ("frame0.png", "open_strip.png", "sheet.png")]
-        parts.append("Also look at three images with the Read tool before you answer: {TMP}/frame0.png (frame 0), "
+        parts.append("Also look at three images before you answer, reading all three with the Read tool in one step "
+                     "(three Read calls in the same message): {TMP}/frame0.png (frame 0), "
                      "{TMP}/open_strip.png (the first 3 s at 4 frames per second, left to right, then the next row) and "
                      "{TMP}/sheet.png (one frame per second of the whole film, left to right, then the next row).")
     return "\n\n".join(parts), files
@@ -508,6 +511,8 @@ def cmd_rank(a):
             items.append(block)
         ex = ", ".join(f'"{x}"' for x in labels[:3]) + ", ..."
         prompt = RANK_TASK.format(n=len(order), example=ex) + "\nROLE FILE\n" + role + "\n\nTHE SHORTS\n\n" + "\n\n".join(items)
+        if a.mode == "B":
+            prompt += "\n\nRead all the frame images in one step (every Read call in the same message), then answer."
         text, use = claude(prompt, files, tools="Read" if a.mode == "B" else "", model=w.model)
     got = parse_json(text)
     ranking = [str(x).strip().upper()[:1] for x in got.get("ranking", [])]
