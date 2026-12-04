@@ -73,6 +73,31 @@ def plan_layers(film, tl):
     return {"duration": tl["duration"], "layers": layers}
 
 
+def energy_envelope(cues, film, tl, n):
+    """Music gain over time from film.json "audio": {"energy": [{"at": ..., "db": ...}]} (kit_version 3: the bed
+    follows the story beats). at: seconds, a voice id ("v9", the start of that line) or a story beat id ("b6", the
+    start of its first line). Linear between cues, held before the first and after the last. -> gain per sample."""
+    if not cues:
+        return None
+    starts = {v["id"]: v["t"] for v in tl["voice"]}
+    beat_first = {}
+    for s in film.get("scenes", []):
+        for v in s.get("voice", []):
+            if isinstance(v, dict) and v.get("beat") and v["id"] in starts:
+                beat_first.setdefault(v["beat"], starts[v["id"]])
+    pts = []
+    for c in cues:
+        at = c.get("at")
+        t = float(at) if isinstance(at, (int, float)) else starts.get(at, beat_first.get(at))
+        if t is None:
+            raise ValueError(f"audio.energy cue at {at!r}: not a time, a voice id or a beat id")
+        pts.append((t, float(c.get("db", 0.0))))
+    pts.sort()
+    ts = np.arange(n) / SR
+    db_curve = np.interp(ts, [p[0] for p in pts], [p[1] for p in pts])
+    return (10 ** (db_curve / 20)).astype(np.float32)
+
+
 def build(film, tl, film_dir, log=print):
     cfg = preset()["audio"]
     adir = Path(film_dir) / "audio"
@@ -100,6 +125,9 @@ def build(film, tl, film_dir, log=print):
         else:
             m = music.score(tl["duration"], L["mood"], L["seed"]) * 10 ** ((BUS_DB["music"] + L.get("gain_db", 0) + 6) / 20)
             bed[:len(m)] += m[:n]
+    energy = energy_envelope((film.get("audio") or {}).get("energy"), film, tl, n)
+    if energy is not None:
+        bed *= energy[:, None]
     duck = 10 ** (cfg["duck_db"] / 20)
     env = _envelope(voice)
     bed_ducked = bed * (1 - (1 - duck) * env)[:, None]

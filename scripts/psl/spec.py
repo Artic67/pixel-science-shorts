@@ -144,6 +144,7 @@ def resolve(film, voice=None, fps=24, wpm=165.0):
                 info = {"dur": max(0.6, len(words(spoken_text(v))) * 60.0 / wpm), "lead": 0.0, "trail": 0.0}
                 tl["estimated_voice"].append(v["id"])
             t += float(v.get("gap", 0.14 if marks else 0.0))
+            t += float((v.get("delivery") or {}).get("pause_before", 0.0))     # kit_version 3: a pause before a reveal
             a, b = t + info.get("lead", 0.0), t + info["dur"] - info.get("trail", 0.0)
             marks[v["id"]] = (t, t + info["dur"], a, b, v)
             tl["voice"].append({"id": v["id"], "scene": s["id"], "t": round(t_film + t, 4), "dur": round(info["dur"], 4),

@@ -4,6 +4,11 @@
  "frame": {"internal": [270, 480], "scale": 4, "output": [1080, 1920], "fps": 24, "sprite_fps": 12},
  "duration_s": {"min": 50, "max": 60},
  "script": {"words": [140, 160], "hook_by_s": 3, "open_loops_near_s": [10, 25, 40], "max_words_per_line": 16},
+ "default_format": "standard",
+ "formats": {
+  "standard": {"duration_s": {"min": 50, "max": 60}, "words": [140, 160], "questions": [3, 4], "headline_numbers": 6},
+  "tight": {"duration_s": {"min": 30, "max": 40}, "words": [80, 110], "questions": [2, 3], "headline_numbers": 4}
+ },
  "storyboard": {"visual_change_every_s": [2, 4], "max_gap_without_event_s": 2.5},
  "palette": {
   "note": "first 32 colours are the measured style bible swatches, then 6 extension hues, then 2 caption inks",

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """pixel-science-shorts command line. One call per pipeline step; a short summary on stdout, details in files.
 
-  psci.py new <slug> --topic "<one line>" [--mood wonder] [--length 55] [--into films]
+  psci.py new <slug> --topic "<one line>" [--format standard|tight] [--mood wonder] [--length 55] [--into films]
   psci.py catalog [--archetype NAME]        scene archetypes, params, cameras, anchors (for the art director)
   psci.py check <film_dir>                  facts.json, film.json structure, script rules (nothing is rendered)
+  psci.py story-check <film_dir>            kit_version 3: angle in facts.json and story.json (before the script exists)
+  psci.py script-report <film_dir>          kit_version 3: review/script_report.md, one row per line plus the hard flags
   psci.py tts <film_dir> [--engine openrouter|kokoro|auto]
   psci.py build <film_dir> [--draft]        check, voice, timeline, render changed scenes, audio, encode, gates, review pack
   psci.py diff <film_dir>                   scene-level changes since the last build (run before a revise build)
@@ -61,14 +63,29 @@ def load_film(d):
             if missing:
                 sys.exit(f"scene {s.get('id')}: voice ids {missing} are not in script.json")
             s["voice"] = [dict(lines[v]) if isinstance(v, str) else v for v in s.get("voice", [])]
-        for k in ("title", "beats", "description"):
+        for k in ("title", "beats", "description", "structure", "format", "hook_type", "experiment", "kit_version"):
             if k in script and k not in film:
                 film[k] = script[k]
         used = [v["id"] for s in film.get("scenes", []) for v in s.get("voice", [])]
         unused = [i for i in lines if i not in used]
         if unused and film.get("scenes"):
             sys.exit(f"script lines {unused} are not placed in any scene of film.json")
+    from psl import story as S
+    if S.is_v3(film) and (d / "story.json").exists():
+        st = read_json(d / "story.json")
+        for k in ("payoff_beat", "wow_beat", "structure"):           # the payoff_peak gate finds the payoff scene by beat
+            film.setdefault(k, st.get(k))
+        if "beats" not in film:
+            film["beats"] = S.derive_beats(st, S.voice_lines(film))   # for v2 consumers
+            film["_beats_derived"] = True
     return film, (read_json(d / "facts.json") if (d / "facts.json").exists() else None)
+
+
+def load_story(d):
+    """story.json of a kit_version 3 film, or None."""
+    from psl import read_json
+    p = Path(d) / "story.json"
+    return read_json(p) if p.exists() else None
 
 
 # ---------------- new ----------------
@@ -107,21 +124,35 @@ def cmd_new(a):
     if d.exists() and any(d.iterdir()):
         sys.exit(f"{d} already exists")
     d.mkdir(parents=True, exist_ok=True)
-    write_json(d / "brief.json", {"topic": a.topic, "mood": a.mood, "length_s": a.length, "slug": a.slug,
-                                  "created": time.strftime("%Y-%m-%d %H:%M:%S"), "started_epoch": time.time()})
-    for name in ("facts.json", "script.json", "film.json"):
+    from psl import preset as _preset
+    fmts = _preset()["formats"]
+    if a.format not in fmts:
+        sys.exit(f"--format must be one of {sorted(fmts)}")
+    length = a.length if a.length is not None else round(sum(fmts[a.format]["duration_s"].values()) / 2)
+    write_json(d / "brief.json", {"topic": a.topic, "mood": a.mood, "length_s": length, "slug": a.slug, "format": a.format,
+                                  "experiment": a.experiment, "created": time.strftime("%Y-%m-%d %H:%M:%S"),
+                                  "started_epoch": time.time()})
+    for name in ("facts.json", "script.json", "film.json", "story.json"):
         shutil.copy(ROOT / "templates" / name, d / name)
     from psl import read_json, style
     fj = read_json(d / "film.json")
     fj.update({"slug": a.slug, "ending": a.ending, "palette": a.palette, "numbers_gate": True})
     write_json(d / "film.json", fj)
+    for name, extra in (("script.json", {"format": a.format}), ("story.json", {"format": a.format})):
+        doc = read_json(d / name)
+        doc.update(extra)
+        if a.experiment and name == "script.json":
+            doc["experiment"] = a.experiment
+        write_json(d / name, doc)
     (d / "proposals").mkdir(exist_ok=True)
     (d / "proposals" / "README.md").write_text(
         "# Library proposals (R18)\n\nFilm sessions never edit the kit library. Put each fix or improvement here as\n"
         "<name>.md with the patch and a frame that shows why; a consolidation session merges it.\n", encoding="utf-8")
     (d / "scene_stub.py").write_text(SCENE_STUB.format(slug=a.slug.replace("-", "_"), palette=a.palette, v=style.LIB_VERSION), encoding="utf-8")
-    (d / "run_notes.md").write_text(f"# Run notes: {a.slug}\n\nTopic: {a.topic}\n\n## Assumptions\n\n## Stage log\n\n", encoding="utf-8")
-    say(f"film folder: {d}\nnext: researcher writes facts.json (references/roles/researcher.md)")
+    (d / "run_notes.md").write_text(f"# Run notes: {a.slug}\n\nTopic: {a.topic}\nFormat: {a.format}\n\n## Assumptions\n\n"
+                                    "## Package candidates and cold-viewer ranking\n\n## Stage log\n\n", encoding="utf-8")
+    say(f"film folder: {d} (kit_version {fj.get('kit_version')}, format {a.format})\n"
+        "next: researcher writes facts.json with the angle block (references/roles/researcher.md)")
 
 
 def cmd_catalog(a):
@@ -138,10 +169,11 @@ def cmd_catalog(a):
 
 
 # ---------------- check ----------------
-def run_checks(film, facts, quiet=False):
+def run_checks(film, facts, quiet=False, story=None):
     import archetypes
     from psl import checks, spec
-    problems = {}
+    from psl import story as S
+    problems, warnings = {}, []
     problems["film.json"] = spec.validate(film, archetypes.load())
     rows = []
     if facts is None:
@@ -155,6 +187,14 @@ def run_checks(film, facts, quiet=False):
         problems["plan (R21)"], _ = plan.check(film)
         if numbers.strict(film):
             problems["numbers (R19)"] = numbers.check(film, facts)
+    if S.is_v3(film):                         # kit_version 3: angle, story.json and the v3 script fields
+        problems["angle"], w = S.check_angle(facts)
+        warnings += w
+        problems["story"], w = S.check_story(story, facts, ending=film.get("ending"))
+        warnings += w
+        if not problems["film.json"] and film.get("scenes"):
+            problems["script v3"], w = S.check_script_v3(film, story, facts)
+            warnings += w
     n = sum(len(v) for v in problems.values())
     if not quiet or n:
         for k, v in problems.items():
@@ -163,16 +203,20 @@ def run_checks(film, facts, quiet=False):
                 say(f"  - {e}")
         if stats:
             say(f"script: {stats['words']} spoken words in {stats['lines']} lines")
+    for w in warnings:
+        say(f"  warning: {w}")
     return n == 0, problems, rows, stats
 
 
 def cmd_check(a):
     film, facts = load_film(a.film_dir)
-    ok, problems, *_ = run_checks(film, facts)
+    story = load_story(a.film_dir)
+    ok, problems, *_ = run_checks(film, facts, story=story)
     if ok:                                    # pre-render caption/scale-bar lint, on the voice timing when it exists
         from psl import checks, read_json, spec
         vp = Path(a.film_dir) / "audio" / "voice" / "voice.json"
         reg = read_json(vp) if vp.exists() else None
+        tl = None
         try:
             res, tl = spec.resolve(film, reg)
             lint = checks.caption_scale_prerender(res, tl)
@@ -183,7 +227,62 @@ def cmd_check(a):
         for e in lint[:10]:
             say(f"  - {e}")
         ok = not lint
+        from psl import story as S
+        if S.is_v3(film) and tl is not None:
+            probs, warns = S.check_timing(film, story, tl)
+            from psl import lookgates as LG
+            durs = [x["frames"] / tl["fps"] for x in tl["scenes"]]
+            by_id = {x["id"]: x for x in film["scenes"]}
+            probs += LG.composition_runs([by_id[x["id"]] for x in tl["scenes"]], durs, hold_s=1.0 if film.get("ending") == "hold" else 0.0)
+            say(f"story timing: {'ok' if not probs else str(len(probs)) + ' problem(s)'}" + ("" if reg else " (estimated timing)"))
+            for e in probs:
+                say(f"  - {e}")
+            for w in warns:
+                say(f"  warning: {w}")
+            ok = ok and not probs
     sys.exit(0 if ok else 1)
+
+
+def cmd_story_check(a):
+    """Stage 1.5: the angle and story.json, before any script line exists."""
+    from psl import story as S
+    film, facts = load_film(a.film_dir)
+    story = load_story(a.film_dir)
+    probs, warns = S.check_angle(facts)
+    say(f"angle: {'ok' if not probs else str(len(probs)) + ' problem(s)'}")
+    for e in probs:
+        say(f"  - {e}")
+    p2, w2 = S.check_story(story, facts, ending=film.get("ending"))
+    say(f"story: {'ok' if not p2 else str(len(p2)) + ' problem(s)'}")
+    for e in p2:
+        say(f"  - {e}")
+    for w in warns + w2:
+        say(f"  warning: {w}")
+    sys.exit(0 if not (probs or p2) else 1)
+
+
+def cmd_script_report(a):
+    """Stage 2.7: review/script_report.md on the voiced timing when it exists, else on the estimated timing."""
+    from psl import read_json, spec, story as S
+    d = Path(a.film_dir)
+    film, facts = load_film(d)
+    story = load_story(d)
+    if not S.is_v3(film):
+        sys.exit("script-report is for kit_version 3 films")
+    vp = d / "audio" / "voice" / "voice.json"
+    reg = read_json(vp) if vp.exists() else None
+    _, tl = spec.resolve(film, reg)
+    rp = d / "story_review.json"
+    review = read_json(rp) if rp.exists() else None
+    md, flags, warns = S.report(film, story, facts, tl, estimated=reg is None, review=review)
+    (d / "review").mkdir(exist_ok=True)
+    (d / "review" / "script_report.md").write_text(md, encoding="utf-8")
+    say(f"script report: {len(flags)} hard flag(s), {len(warns)} warning(s) -> {d / 'review' / 'script_report.md'}")
+    for f in flags:
+        say(f"  - {f}")
+    for w in warns:
+        say(f"  warning: {w}")
+    sys.exit(1 if flags else 0)
 
 
 # ---------------- build ----------------
@@ -259,8 +358,9 @@ def cmd_build(a):
         usage["steps"][name] = round(time.time() - t0, 2)
 
     film, facts = load_film(d)
+    story = load_story(d)
     t0 = time.time()
-    ok, problems, fact_rows, stats = run_checks(film, facts, quiet=True)
+    ok, problems, fact_rows, stats = run_checks(film, facts, quiet=True, story=story)
     step("check", t0)
     if not ok:
         say("BUILD STOPPED: fix the problems above (nothing was rendered)")
@@ -317,8 +417,11 @@ def cmd_build(a):
 
     t0 = time.time()
     gates, ctx = G.run_all(res, tl, paths, d, mp4, audio_report)
-    beats = checks.check_beats(film, tl)
-    gates["script_beats"] = {"ok": not beats, "detail": "hook inside 3 s, open loops near 10/25/40 s, surprise mid-film" if not beats else "; ".join(beats)}
+    beats = checks.check_beats(film, tl, story)
+    from psl import story as S
+    passed = ("hook in the first second, beats inside their structure windows, payoff at 60 to 85%, wow at 35 to 65%, "
+              "turn density" if S.is_v3(film) else "hook inside 3 s, open loops near 10/25/40 s, surprise mid-film")
+    gates["script_beats"] = {"ok": not beats, "detail": passed if not beats else "; ".join(beats)}
     gates["facts"] = {"ok": True, "detail": f"{len(fact_rows)} facts: every number has a unit, a type and a source; arithmetic re-run"}
     gates["script"] = {"ok": True, "detail": f"{stats['words']} words, prose rules hold, every number is backed by a fact"}
     gates["counter_facts"] = counter_facts(res, facts, ctx)
@@ -615,6 +718,7 @@ def cmd_deliver(a):
     urls = sorted({f["source"] for f in facts["facts"] if f.get("source")})
     desc = [film["title"], "", film.get("description", facts.get("claim", "")), "", "Sources:"] + urls +            ["", desc_footer(d)]
     (out / "description.txt").write_text("\n".join(desc) + "\n", encoding="utf-8")
+    write_meta(d, film, out)
     green = ok and g["ok"]
     if not green:
         (out / "DEFECTS.md").write_text(defects_md(d, g, lines), encoding="utf-8")
@@ -632,6 +736,24 @@ def cmd_deliver(a):
     (out / "delivery_log.md").write_text("\n".join(log) + "\n", encoding="utf-8")
     say(f"library v{_style.LIB_VERSION}; delivery log: {out / 'delivery_log.md'}")
     say(f"delivered{' (BEST-EFFORT)' if not green else ''}: {out / 'film.mp4'}, sources.md, description.txt  (pack {g['pack']})")
+
+
+def write_meta(d, film, out):
+    """out/meta.json: the fields the analytics sheet compares films by (structure, hook type, format, experiment)."""
+    from psl import preset, read_json, write_json
+    story = load_story(d) or {}
+    pk = story.get("package") or {}
+    hooks = pk.get("hooks") or []
+    ch = pk.get("chosen_hook")
+    tl = read_json(d / "build" / "timeline.json") if (d / "build" / "timeline.json").exists() else {}
+    meta = {"slug": film.get("slug"), "title": film.get("title"), "kit_version": film.get("kit_version", 1),
+            "structure": film.get("structure") or story.get("structure"),
+            "hook_type": film.get("hook_type") or (hooks[ch].get("type") if isinstance(ch, int) and 0 <= ch < len(hooks) else None),
+            "format": film.get("format") or story.get("format") or preset()["format_name"],
+            "experiment": film.get("experiment"), "runtime_s": tl.get("duration"),
+            "words": sum(len(v["text"].split()) for v in voice_lines(film))}
+    write_json(out / "meta.json", meta)
+    return meta
 
 
 def cmd_status(a):
@@ -696,13 +818,16 @@ def main():
     p.add_argument("--ending", choices=("loop", "hold"), default="loop", help="hold for an A/B or split-screen ending (R23)")
     p.add_argument("--palette", default="water", help="style palette: water, windows, sun, storm")
     p.add_argument("--mood", default="wonder")
-    p.add_argument("--length", type=float, default=55)
+    p.add_argument("--length", type=float, default=None, help="target seconds (default: the middle of the format's window)")
+    p.add_argument("--format", default="standard", help="named format in formats/preset.json: standard (50 to 60 s) or tight (30 to 40 s)")
+    p.add_argument("--experiment", default=None, help="optional label for a paired test, recorded in brief, script and out/meta.json")
     p.add_argument("--into", default="films")
     p.set_defaults(fn=cmd_new)
     p = sub.add_parser("catalog")
     p.add_argument("--archetype")
     p.set_defaults(fn=cmd_catalog)
-    for name, fn in (("check", cmd_check), ("diff", cmd_diff), ("scores", cmd_scores), ("deliver", cmd_deliver), ("status", cmd_status)):
+    for name, fn in (("check", cmd_check), ("diff", cmd_diff), ("scores", cmd_scores), ("deliver", cmd_deliver), ("status", cmd_status),
+                     ("story-check", cmd_story_check), ("script-report", cmd_script_report)):
         p = sub.add_parser(name)
         p.add_argument("film_dir")
         p.set_defaults(fn=fn)

@@ -1,10 +1,8 @@
 {
+ "kit_version": 3,
  "title": "",
  "description": "",
- "beats": {
-  "open_loops": [],
-  "surprise": "",
-  "loop_back": ""
- },
+ "structure": "",
+ "format": "standard",
  "lines": []
 }

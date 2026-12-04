@@ -10,9 +10,18 @@ _FILM_OVERRIDES = {}
 
 
 def set_film_overrides(brief):
-    """Per-film format overrides from brief.json "format_overrides". Only the script word window and the
-    duration window may change: {"script": {"words": [lo, hi]}, "duration_s": {"min": a, "max": b}}."""
+    """Per-film format from brief.json. "format" names a preset format ("standard", "tight"), which sets the word
+    and duration windows; "format_overrides" may then change only the script word window and the duration window:
+    {"script": {"words": [lo, hi]}, "duration_s": {"min": a, "max": b}}."""
     _FILM_OVERRIDES.clear()
+    name = (brief or {}).get("format")
+    if name:
+        fmts = json.loads((ROOT / "formats" / "preset.json").read_text(encoding="utf-8")).get("formats", {})
+        if name not in fmts:
+            raise ValueError(f"brief.json format '{name}' is not one of {sorted(fmts)}")
+        _FILM_OVERRIDES["format"] = name
+        _FILM_OVERRIDES["words"] = list(fmts[name]["words"])
+        _FILM_OVERRIDES["duration_s"] = dict(fmts[name]["duration_s"])
     o = (brief or {}).get("format_overrides") or {}
     words = (o.get("script") or {}).get("words")
     if words is not None:
@@ -35,7 +44,18 @@ def preset():
         p["script"]["words"] = list(_FILM_OVERRIDES["words"])
     if "duration_s" in _FILM_OVERRIDES:
         p["duration_s"] = {**p["duration_s"], **_FILM_OVERRIDES["duration_s"]}
+    p["format_name"] = _FILM_OVERRIDES.get("format", p.get("default_format", "standard"))
     return p
+
+
+def film_format(name=None):
+    """The named format of the current film (brief.json "format", else the preset default), with its name."""
+    p = preset()
+    name = name or p["format_name"]
+    fmts = p.get("formats", {})
+    if name not in fmts:
+        raise ValueError(f"format '{name}' is not one of {sorted(fmts)}")
+    return dict(fmts[name], name=name, words=p["script"]["words"] if name == p["format_name"] else fmts[name]["words"])
 
 
 def read_json(path):
