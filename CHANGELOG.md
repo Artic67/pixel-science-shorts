@@ -35,3 +35,8 @@ Decisions made without the owner (open to change):
 8. **Unit families** checked by `unit_mix`: length, mass, temperature, speed. "IN" counts as inches, which can
    misfire on text like "1 IN 10"; reword such a chip.
 9. **Music energy** is a gain curve on the bed in the existing mixer (a few lines, no rewrite).
+10. **Wow judgment on a partial guess.** The orchestrator decides `wow_predicted`. In the ice-boil trial the guess
+    before the wow beat named the boil (which the hook promises) and no temperature, so it was recorded as not
+    predicted, with the reason kept in `story_review.json`.
+11. **Cold-read rounds.** A swipe after half the runtime is reported and not revised when the round budget is short;
+    the ice-boil trial ran one round for that reason.
