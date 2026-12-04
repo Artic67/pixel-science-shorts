@@ -148,6 +148,29 @@ def line_hash(line, cfg):
     return hashlib.sha1(json.dumps(payload).encode()).hexdigest()[:12]
 
 
+def delivery_note(delivery):
+    """A line's delivery hint (kit_version 3) as one sentence for the speech model's instructions, or ''."""
+    d = delivery or {}
+    parts = []
+    if d.get("stress"):
+        parts.append(f"stress the word '{d['stress']}'")
+    if d.get("energy") in ("low", "mid", "high"):
+        parts.append({"low": "lower, quieter energy", "mid": "steady energy", "high": "lift the energy"}[d["energy"]])
+    return ("For this line: " + "; ".join(parts) + ".") if parts else ""
+
+
+def line_config(cfg, line, engine, log=print):
+    """Engine config for one line: OpenRouter gets the line's delivery appended to its instructions; Kokoro has no
+    instructions, so the hint is logged and ignored. The hash follows the instructions, so a new hint re-synthesizes."""
+    note = delivery_note(line.get("delivery"))
+    if not note:
+        return cfg
+    if engine != "openrouter":
+        log(f"  voice {line['id']}: delivery hint ignored by {engine} ({note})")
+        return cfg
+    return dict(cfg, instructions=((cfg.get("instructions") or "") + " " + note).strip())
+
+
 def choose_engine(cfg_all, want=None):
     """-> (engine name, its config). 'auto' uses OpenRouter when a key exists, else the local fallback."""
     want = want or cfg_all.get("engine", "openrouter")
@@ -173,7 +196,9 @@ def synth_lines(lines, out_dir, engine=None, cfg=None, log=print, tempo=1.0):
     reg_path = out_dir / "voice.json"
     reg = read_json(reg_path) if reg_path.exists() else {}
     made = 0
+    base_cfg = ecfg
     for ln in lines:
+        ecfg = line_config(base_cfg, ln, name, log)
         h = line_hash(ln, ecfg)
         wav, raw = out_dir / f"{ln['id']}.wav", out_dir / "raw" / f"{ln['id']}.wav"
         old = reg.get(ln["id"])

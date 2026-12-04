@@ -2,7 +2,7 @@
  "format": "pixel-science-short/1",
  "slug": "",
  "seed": 1,
- "kit_version": 2,
+ "kit_version": 3,
  "caption": {"from_zero": true, "arrival": "in_place"},
  "cuts": {"flash": {"frames": 2}},
  "audio": {

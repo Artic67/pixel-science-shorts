@@ -1,0 +1,287 @@
+{
+ "slug": "icefire_v2_fixture",
+ "kit_version": 3,
+ "ending": "hold",
+ "structure": "inversion",
+ "format": "standard",
+ "beats": {
+  "open_loops": [
+   "v3",
+   "v6",
+   "v10"
+  ],
+  "surprise": "v9",
+  "loop_back": "v13"
+ },
+ "scenes": [
+  {
+   "id": "s1",
+   "archetype": "bk_if_snow",
+   "voice": [
+    {
+     "id": "v1",
+     "text": "Ice puts out fires. Can it start one too?",
+     "captions": [
+      {
+       "text": "ICE PUTS FIRES *OUT*",
+       "at": 0.9
+      },
+      {
+       "text": "CAN IT *START* ONE?",
+       "at": 2.3
+      }
+     ],
+     "beat": "b1"
+    }
+   ]
+  },
+  {
+   "id": "s2",
+   "archetype": "bk_if_snow",
+   "voice": [
+    {
+     "id": "v2",
+     "text": "Carve clear ice into a lens. Aim it at the Sun. The spot lights char cloth.",
+     "captions": [
+      {
+       "text": "CARVE A LENS OF *CLEAR ICE*",
+       "at": 0.74
+      },
+      {
+       "text": "THE SPOT LIGHTS *CHAR CLOTH*",
+       "at": 4.58
+      }
+     ],
+     "beat": "b2"
+    }
+   ]
+  },
+  {
+   "id": "s3",
+   "archetype": "bk_if_rays",
+   "voice": [
+    {
+     "id": "v3",
+     "text": "Light slows down in ice and bends. Ice has an index of 1.31. Glass has 1.52.",
+     "captions": [
+      {
+       "text": "LIGHT *BENDS* IN ICE",
+       "at": 2.26
+      },
+      {
+       "text": "*1.31* FOR ICE",
+       "at": 4.31
+      },
+      {
+       "text": "*1.52* FOR GLASS",
+       "at": 6.24
+      }
+     ],
+     "beat": "b3"
+    }
+   ]
+  },
+  {
+   "id": "s3b",
+   "archetype": "bk_if_rays",
+   "voice": [
+    {
+     "id": "v4",
+     "text": "Same shape, and ice focuses about 1.7 times farther away.",
+     "captions": [
+      {
+       "text": "SAME SHAPE: *1.7X* FARTHER",
+       "at": 2.17
+      }
+     ],
+     "beat": "b3"
+    }
+   ]
+  },
+  {
+   "id": "s4",
+   "archetype": "bk_if_cut",
+   "voice": [
+    {
+     "id": "v5",
+     "text": "The lens barely warms. Ice absorbs very little visible light.",
+     "captions": [
+      {
+       "text": "THE LENS *BARELY WARMS*",
+       "at": 0.47
+      },
+      {
+       "text": "ICE ABSORBS *LITTLE* LIGHT",
+       "at": 2.83
+      }
+     ],
+     "beat": "b4"
+    }
+   ]
+  },
+  {
+   "id": "s5",
+   "archetype": "bk_if_cut",
+   "voice": [
+    {
+     "id": "v6",
+     "text": "But the ice has to be clear. Bubbles turn it cloudy.",
+     "captions": [
+      {
+       "text": "BUT IT MUST BE *CLEAR*",
+       "at": 1.45
+      },
+      {
+       "text": "BUBBLES MAKE IT *CLOUDY*",
+       "at": 2.85
+      }
+     ],
+     "beat": "b5"
+    }
+   ]
+  },
+  {
+   "id": "s5b",
+   "archetype": "bk_if_cut",
+   "voice": [
+    {
+     "id": "v7",
+     "text": "Freeze boiled water slowly from the top down, and fewer bubbles get trapped.",
+     "captions": [
+      {
+       "text": "FREEZE IT *SLOWLY*",
+       "at": 1.33
+      },
+      {
+       "text": "FROM THE *TOP DOWN*",
+       "at": 2.23
+      }
+     ],
+     "beat": "b5"
+    }
+   ]
+  },
+  {
+   "id": "s6",
+   "archetype": "bk_if_snow",
+   "voice": [
+    {
+     "id": "v8",
+     "text": "Then shave it with a knife and melt it smooth by hand.",
+     "captions": [
+      {
+       "text": "SHAVE, THEN *MELT SMOOTH*",
+       "at": 2.05
+      }
+     ],
+     "beat": "b5"
+    }
+   ]
+  },
+  {
+   "id": "s7",
+   "archetype": "bk_if_conc",
+   "voice": [
+    {
+     "id": "v9",
+     "text": "Our model: a 6 inch lens with a 1 centimeter spot gives about 200 times sunlight.",
+     "captions": [
+      {
+       "text": "*6 INCH* LENS",
+       "at": 1.24
+      },
+      {
+       "text": "*1 CM* SPOT",
+       "at": 2.44
+      },
+      {
+       "text": "ABOUT *200X* SUNLIGHT",
+       "at": 4.18
+      }
+     ],
+     "beat": "b6"
+    }
+   ]
+  },
+  {
+   "id": "s7b",
+   "archetype": "bk_if_conc",
+   "voice": [
+    {
+     "id": "v10",
+     "text": "Blur the spot to 3 centimeters and it drops to about 22.",
+     "captions": [
+      {
+       "text": "*3 CM* SPOT",
+       "at": 1.08
+      },
+      {
+       "text": "ABOUT *22X*",
+       "at": 3.04
+      }
+     ],
+     "beat": "b6"
+    }
+   ]
+  },
+  {
+   "id": "s8",
+   "archetype": "bk_if_rays",
+   "voice": [
+    {
+     "id": "v11",
+     "text": "In cloudy ice, bubbles bend the rays apart into a blur.",
+     "captions": [
+      {
+       "text": "CLEAR VS *CLOUDY*",
+       "at": 0.42
+      },
+      {
+       "text": "BUBBLES *BEND* THE RAYS",
+       "at": 1.6
+      }
+     ],
+     "beat": "b6"
+    }
+   ]
+  },
+  {
+   "id": "s8b",
+   "archetype": "bk_if_rays",
+   "voice": [
+    {
+     "id": "v12",
+     "text": "It works. It is also notoriously hard.",
+     "captions": [
+      {
+       "text": "IT WORKS. IT IS *HARD*",
+       "at": 2.5
+      }
+     ],
+     "beat": "b7"
+    }
+   ]
+  },
+  {
+   "id": "s9",
+   "archetype": "bk_if_rays",
+   "voice": [
+    {
+     "id": "v13",
+     "text": "Ice is the match. Clarity is the trick.",
+     "captions": [
+      {
+       "text": "ICE IS THE *MATCH*",
+       "at": 1.21
+      },
+      {
+       "text": "*CLARITY* IS THE TRICK",
+       "at": 2.03
+      }
+     ],
+     "beat": "b7"
+    }
+   ]
+  }
+ ]
+}

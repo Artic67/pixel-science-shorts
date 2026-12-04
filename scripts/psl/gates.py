@@ -933,6 +933,134 @@ def g_storyboard(c):
                worst=round(worst, 2))
 
 
+# ---------------- kit_version 3: storyboard couplings (story beats, payoff peak, text and unit load)
+def _scene_frames(c):
+    """[(scene id, first film frame, frames)] in film order."""
+    out, f = [], 0
+    for s in c.tl["scenes"]:
+        out.append((s["id"], f, s["frames"]))
+        f += s["frames"]
+    return out
+
+
+def _texts(m, f):
+    return list((m.get("text_log") or {}).get(str(f), [])) + list((m.get("layer_text_log") or {}).get(str(f), []))
+
+
+def g_composition_run(c):
+    """One composition (archetype plus camera setup) holds at most 6 s in a row; the final 1 s hold is not counted."""
+    durs = [s["frames"] / c.fps for s in c.tl["scenes"]]
+    scenes = {s["id"]: s for s in c.film["scenes"]}
+    bad = LG.composition_runs([scenes[s["id"]] for s in c.tl["scenes"]], durs, hold_s=1.0 if c.film.get("ending") == "hold" else 0.0)
+    return _ok(not bad, "no composition holds over 6 s" if not bad else "; ".join(bad[:4]), count=len(bad))
+
+
+def g_text_budget(c, step=6):
+    """At most 2 chips plus the source chip on screen at once (annotations and archetype chips counted)."""
+    bad = []
+    for sid, (_, m) in c.scenes.items():
+        frames = sorted({int(k) for k in (m.get("text_log") or {})} | {int(k) for k in (m.get("layer_text_log") or {})})
+        for f in frames[::step]:
+            for p in LG.text_budget_report(_texts(m, f)):
+                bad.append(f"{sid} at {f / c.fps:.1f} s: {p}")
+                break
+    bad = list(dict.fromkeys(bad))
+    return _ok(not bad, "at most 2 chips plus the source chip on every frame" if not bad else "; ".join(bad[:4]), count=len(bad))
+
+
+def g_unit_mix(c, step=6):
+    """A caption and a chip never show one kind of quantity in two unit systems on the same frame."""
+    from .refkit import caption_track
+    caps = caption_track(c.tl, c.film)
+    bad = []
+    for sid, f0, n in _scene_frames(c):
+        m = c.scenes[sid][1]
+        for f in range(0, n, step):
+            t = (f0 + f) / c.fps
+            texts = [cp["text"].replace("*", "") for cp in caps if cp["t"] <= t < cp.get("end", cp["t"] + 2)]
+            texts += [x[2] for x in _texts(m, f)]
+            for p in LG.unit_mix(texts):
+                bad.append(f"{sid} at {t:.1f} s: {p}")
+    bad = list(dict.fromkeys(bad))
+    return _ok(not bad, "one unit system per frame" if not bad else "; ".join(bad[:4]), count=len(bad))
+
+
+def g_named_labels(c, step=6):
+    """While a line names a label (its words or numbers), that label stays on screen and inside the frame."""
+    bad = []
+    voice = c.tl["voice"]
+    for sid, f0, n in _scene_frames(c):
+        m = c.scenes[sid][1]
+        labels = {}
+        for key in ("text_log", "layer_text_log"):
+            for items in (m.get(key) or {}).values():
+                for nid, _, text in items:
+                    labels.setdefault(nid, text)
+        if not labels:
+            continue
+        for f in range(0, n, step):
+            t = (f0 + f) / c.fps
+            line = next((v for v in voice if v["speech"][0] <= t <= v["speech"][1]), None)
+            if line is None:
+                continue
+            for p in LG.named_labels_report(labels, _texts(m, f), line["text"]):
+                bad.append(f"{sid} at {t:.1f} s ({line['id']}): {p}")
+    bad = list(dict.fromkeys(bad))
+    return _ok(not bad, "labels named by the narration stay in frame" if not bad else "; ".join(bad[:4]), count=len(bad))
+
+
+def payoff_scene(film):
+    """The scene that carries the first line of the payoff beat (film['payoff_beat'], copied from story.json)."""
+    pb = film.get("payoff_beat")
+    for s in film.get("scenes", []):
+        if any(isinstance(v, dict) and v.get("beat") == pb for v in s.get("voice", [])):
+            return s["id"]
+    return None
+
+
+def peak_stats(c, step=4):
+    """{scene id: (median subject height px, mean subject luma, mean subject motion)} from the clean frames."""
+    out = {}
+    for sid, (fr, m) in c.scenes.items():
+        if not m["subject"]:
+            continue
+        hs, ls, ms = [], [], []
+        for f in range(0, len(fr) - step, step):
+            x0, y0, x1, y1 = (int(v) for v in m["subject"][f])
+            x0, y0, x1, y1 = max(0, x0), max(LG.CAPTION_ZONE_Y, y0), min(fr.shape[2], x1), min(fr.shape[1], y1)
+            if x1 - x0 < 2 or y1 - y0 < 2:
+                continue
+            a, b = c.L(fr[f])[y0:y1, x0:x1], c.L(fr[f + step])[y0:y1, x0:x1]
+            hs.append(m["subject"][f][3] - m["subject"][f][1])
+            ls.append(float(a.mean()))
+            ms.append(float(np.abs(a - b).mean()))
+        if hs:
+            out[sid] = (float(np.median(hs)), float(np.mean(ls)), float(np.mean(ms)))
+    return out
+
+
+def g_payoff_peak(c):
+    """The payoff scene's subject fills at least 35% of the frame height and is the brightest and most moving subject
+    of the film (within 5%): the peak of the film is its payoff."""
+    sid = payoff_scene(c.film)
+    if sid is None:
+        return _ok(False, "no scene carries the payoff beat (film.json voice lines need their story beats)")
+    stats = peak_stats(c)
+    bad = LG.peak_report(stats, sid)
+    row = stats.get(sid)
+    return _ok(not bad, f"payoff scene {sid}: " + (f"height {row[0]:.0f} px, luma {row[1]:.0f}, motion {row[2]:.2f}" if row else "no subject")
+               + ("; " + "; ".join(bad) if bad else ""))
+
+
+def story_gates(c):
+    """The kit_version 3 gates; older films do not run them."""
+    from .story import is_v3
+    if not is_v3(c.film):
+        return {}
+    return {"payoff_peak": g_payoff_peak(c), "composition_run": g_composition_run(c), "text_budget": g_text_budget(c),
+            "unit_mix": g_unit_mix(c), "named_labels": g_named_labels(c)}
+
+
 def run_all(film, tl, paths, film_dir, mp4, audio_report=None, log=print):
     c = Ctx(film, tl, paths, film_dir)
     gates = {
@@ -958,4 +1086,5 @@ def run_all(film, tl, paths, film_dir, mp4, audio_report=None, log=print):
                                             f"{d['voice_schedule']['scheduled']} voice files, each scheduled once; missing files {audio_report['voice_missing_files']}")
     from . import refgates as RG                   # G37 to G40 (hard) and W1 to W4 (warnings); G41 is scale_measure
     gates.update(RG.run(RG.Clip.from_ctx(c, mp4)))
+    gates.update(story_gates(c))
     return gates, c

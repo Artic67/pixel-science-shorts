@@ -4,7 +4,13 @@ Each report function takes plain arrays or lists (easy to test with fixtures) an
   dither_report      ordered dither sits on gradient bands, with bounded coverage, never spread over flat fills
   caption_zone_report  the picture under the caption band is calm, and the subject stays out of it
   label_report       label boxes clear of the subject, of each other and of the caption zone
-  scale_report       objects with a real-world size share one scale; size numbers on screen match the spec"""
+  scale_report       objects with a real-world size share one scale; size numbers on screen match the spec
+  kit_version 3 storyboard couplings (story checks, references/roles/art_director.md):
+  composition_runs   one composition (archetype plus camera setup) holds at most 6 s in a row
+  text_budget_report at most 2 chips plus the source chip on screen at once
+  unit_mix           a frame never shows one kind of quantity in two unit systems (6 INCH beside 15 CM)
+  named_labels_report labels the current line names stay inside a close shot
+  peak_report        the payoff subject is big, the brightest and the most moving subject of the film"""
 import re
 
 import numpy as np
@@ -133,3 +139,119 @@ def scale_report(sizes, texts=(), tol=0.05):
             if not any(abs(v - d) <= tol * max(d, 1e-9) for d in declared):
                 problems.append(f"'{t}' cites {v:g} m, which is no declared object size in this scene")
     return {"ok": not problems, "problems": problems}
+
+
+# ---------------------------------------------------------------- kit_version 3: storyboard couplings
+COMPOSITION_MAX_S = 6.0
+TEXT_BUDGET = 2                 # chips besides the source chip
+PEAK_HEIGHT = 0.35              # payoff subject: at least 35% of frame height
+PEAK_TOL = 0.95                 # and at least 95% of the brightest and of the most moving subject of the film
+
+
+def composition_key(scene):
+    """Archetype, its params and the named camera setup. Camera moves alone (a push, a truck, a zoom) do not make a
+    new composition: the viewer still sees the same picture."""
+    import json
+    cam = (scene.get("camera") or {}).get("setup") or ""
+    return f"{scene.get('archetype')}|{json.dumps(scene.get('params') or {}, sort_keys=True)}|{cam}"
+
+
+def composition_runs(scenes, durations, hold_s=0.0, limit=COMPOSITION_MAX_S):
+    """scenes in order, their durations in s; hold_s is taken off the last scene (the final hold). -> problems."""
+    out, run, run_ids, key = [], 0.0, [], None
+    durs = list(durations)
+    if durs:
+        durs[-1] = max(0.0, durs[-1] - hold_s)
+    for s, d in zip(scenes, durs):
+        k = composition_key(s)
+        if k == key:
+            run += d
+            run_ids.append(s.get("id"))
+        else:
+            if run > limit:
+                out.append(f"composition {key} holds {run:.1f} s in scenes {run_ids} (limit {limit:.0f} s)")
+            key, run, run_ids = k, d, [s.get("id")]
+    if run > limit:
+        out.append(f"composition {key} holds {run:.1f} s in scenes {run_ids} (limit {limit:.0f} s)")
+    return out
+
+
+def is_source_chip(text):
+    return str(text).strip().upper().startswith("SRC")
+
+
+def text_budget_report(items, budget=TEXT_BUDGET):
+    """items: [(id, box, text)] drawn on one frame (annotations and archetype chips). -> list of problems."""
+    texts = [t for nid, _, t in items if nid != "_speed" and not is_source_chip(t) and str(t).strip()]
+    uniq = list(dict.fromkeys(texts))
+    if len(uniq) > budget:
+        return [f"{len(uniq)} chips on screen at once ({', '.join(uniq[:6])}); at most {budget} plus the source chip: "
+                "merge assumptions into one chip"]
+    return []
+
+
+_UNIT_SYSTEMS = {
+    "length": ({"NM", "MM", "CM", "M", "KM", "METRE", "METRES", "METER", "METERS", "CENTIMETER", "CENTIMETERS",
+                "CENTIMETRE", "CENTIMETRES", "MILLIMETERS", "KILOMETERS"},
+               {"IN", "INCH", "INCHES", "FT", "FOOT", "FEET", "MI", "MILE", "MILES", "YD", "YARD", "YARDS"}),
+    "mass": ({"G", "KG", "GRAM", "GRAMS", "KILOGRAM", "KILOGRAMS", "T", "TONNE", "TONNES"},
+             {"LB", "LBS", "POUND", "POUNDS", "OZ", "OUNCE", "OUNCES", "TON", "TONS"}),
+    "temperature": ({"C", "°C"}, {"F", "°F"}),
+    "speed": ({"KM/H", "M/S", "KPH"}, {"MPH"}),
+}
+
+
+def unit_mix(texts):
+    """Texts on one frame (caption and chips) -> problems where one kind of quantity shows in two unit systems."""
+    seen = {}
+    for t in texts:
+        for num, unit in re.findall(r"(\d[\d,.]*)\s*(°?[A-Za-z/]+)", str(t)):
+            u = unit.upper()
+            for kind, (metric, imperial) in _UNIT_SYSTEMS.items():
+                system = "metric" if u in metric else "imperial" if u in imperial else None
+                if system:
+                    seen.setdefault(kind, {}).setdefault(system, f"{num} {u}")
+    return [f"{kind} shown in two unit systems on one frame: {v['metric']} and {v['imperial']}"
+            for kind, v in seen.items() if len(v) > 1]
+
+
+def _label_words(text):
+    """Number tokens and words of 3+ letters that let narration name a label."""
+    return {w for w in re.findall(r"\d[\d.]*|[A-Za-z]{3,}", str(text).upper())}
+
+
+def named_labels_report(scene_labels, frame_labels, line_text, frame=(270, 480)):
+    """scene_labels: {id: text} every label the scene shows at some point. frame_labels: [(id, box, text)] on this
+    frame. A label the line names (all its words or numbers occur in the line) must be on this frame, inside it."""
+    spoken = _label_words(line_text) | {w[:3] for w in _label_words(line_text) if w.isalpha()}
+    here = {nid: box for nid, box, _ in frame_labels}
+    out = []
+    for nid, text in scene_labels.items():
+        ws = _label_words(text) - {"SRC"}
+        if not ws or not all(w in spoken or (w.isalpha() and w[:3] in spoken) for w in ws):
+            continue
+        box = here.get(nid)
+        if box is None:
+            out.append(f"label '{text}' is named by the line but is not on screen")
+        elif box[0] < 0 or box[1] < 0 or box[2] > frame[0] or box[3] > frame[1]:
+            out.append(f"label '{text}' is named by the line but is cut by the frame edge")
+    return out
+
+
+def peak_report(stats, payoff, height=PEAK_HEIGHT, tol=PEAK_TOL, frame_h=480):
+    """stats: {scene id: (subject height px, subject mean luma, subject motion)}. payoff: the payoff scene id."""
+    if payoff not in stats:
+        return [f"payoff scene {payoff} has no subject"]
+    h, lum, mot = stats[payoff]
+    out = []
+    if h < height * frame_h:
+        out.append(f"payoff subject is {h / frame_h:.0%} of frame height (need {height:.0%})")
+    top_l = max(v[1] for v in stats.values())
+    top_m = max(v[2] for v in stats.values())
+    if lum < tol * top_l:
+        best = max(stats, key=lambda k: stats[k][1])
+        out.append(f"payoff subject is not the brightest of the film (luma {lum:.0f}, {best} has {top_l:.0f})")
+    if mot < tol * top_m:
+        best = max(stats, key=lambda k: stats[k][2])
+        out.append(f"payoff subject is not the most moving of the film (motion {mot:.2f}, {best} has {top_m:.2f})")
+    return out

@@ -1,0 +1,112 @@
+{
+ "structure": "inversion",
+ "format": "standard",
+ "package": {
+  "title": "How Ice Can Actually Start a Fire",
+  "frame0": "snowfield, a small ice ring in the middle",
+  "tease": "none: the spot lights char cloth at 6 s",
+  "hooks": [
+   {
+    "type": "question",
+    "line": "Ice puts out fires. Can it start one too?",
+    "caption": "CAN IT START ONE?"
+   }
+  ],
+  "chosen_hook": 0,
+  "last_lines": [
+   "Ice is the match. Clarity is the trick."
+  ],
+  "last_line": "Ice is the match. Clarity is the trick.",
+  "loop_bridge": null
+ },
+ "questions": [
+  {
+   "id": "q1",
+   "main": true,
+   "text": "can ice start a fire?",
+   "opened_by": "b1",
+   "closed_by": "b2"
+  }
+ ],
+ "beats": [
+  {
+   "id": "b1",
+   "role": "hook_tease",
+   "job": "question hook",
+   "window": [
+    0.0,
+    0.06
+   ],
+   "opens": [
+    "q1"
+   ],
+   "picture": "wide snowfield"
+  },
+  {
+   "id": "b2",
+   "role": "payoff",
+   "job": "the spot lights char cloth",
+   "window": [
+    0.06,
+    0.16
+   ],
+   "closes": [
+    "q1"
+   ],
+   "picture": "macro spot"
+  },
+  {
+   "id": "b3",
+   "role": "mechanism",
+   "job": "refraction",
+   "window": [
+    0.16,
+    0.37
+   ],
+   "picture": "ray fans"
+  },
+  {
+   "id": "b4",
+   "role": "turn",
+   "job": "lens barely warms",
+   "window": [
+    0.37,
+    0.44
+   ],
+   "fact": "F4",
+   "picture": "gauge"
+  },
+  {
+   "id": "b5",
+   "role": "complication",
+   "job": "clarity and how to make clear ice",
+   "window": [
+    0.44,
+    0.64
+   ],
+   "picture": "freezer"
+  },
+  {
+   "id": "b6",
+   "role": "complication",
+   "job": "model numbers and the cloudy blur",
+   "window": [
+    0.64,
+    0.88
+   ],
+   "picture": "chart, split"
+  },
+  {
+   "id": "b7",
+   "role": "button",
+   "job": "caveat and tagline",
+   "window": [
+    0.88,
+    1.0
+   ],
+   "picture": "split"
+  }
+ ],
+ "wow_beat": "b4",
+ "payoff_beat": "b2"
+}

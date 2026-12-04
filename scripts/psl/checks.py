@@ -1,7 +1,8 @@
 """Checks on words and facts, run before anything is rendered.
 
 facts.json   every number carries a unit, a type and a source; computed numbers carry arithmetic that is re-run here
-script       the voice lines in film.json: length, hook, beats, prose rules, and every number backed by a fact"""
+script       the voice lines in film.json: length, hook, beats, prose rules, and every number backed by a fact
+             (kit_version >= 3 adds psl.story: angle, story.json, beats bound to lines, number meanings)"""
 import ast
 import math
 import re
@@ -134,7 +135,9 @@ def check_script(film, facts_doc=None):
     if not p["words"][0] <= total <= p["words"][1]:
         errs.append(f"script has {total} spoken words; the format needs {p['words'][0]} to {p['words'][1]}")
     first = lines[0][1]
-    if "?" not in first["text"]:
+    from .story import is_v3
+    v3 = is_v3(film)                      # kit_version >= 3: hook and beats are checked by psl.story against story.json
+    if "?" not in first["text"] and not v3:
         errs.append("the first line must be the question hook (it has no question mark)")
     if len(words(first["text"])) > 12:
         errs.append("the hook must fit in 3 seconds: 12 words or fewer")
@@ -151,12 +154,12 @@ def check_script(film, facts_doc=None):
                 errs.append(f"{v['id']} caption '{c['text']}': mark the key word or number with *asterisks*")
             if re.search(r"_|\?{2,}|\[\s*\]|\bX{2,}\b|#{2,}", c["text"].replace("*", "")):
                 errs.append(f"{v['id']} caption '{c['text']}': blank or placeholder in the text; write the real words and numbers")
-    beats = film.get("beats", {})
+    beats = film.get("beats", {}) if not v3 else {}
     ids = {v["id"] for _, v in lines}
-    for key in ("open_loops", "surprise", "loop_back"):
+    for key in (("open_loops", "surprise", "loop_back") if not v3 else ()):
         if key not in beats:
             errs.append(f"beats.{key} is missing (voice ids that carry the open loops, the mid-film surprise, the loop-back ending)")
-    if len(beats.get("open_loops", [])) != 3:
+    if len(beats.get("open_loops", [])) != 3 and not v3:
         errs.append("beats.open_loops needs 3 voice ids (near 10, 25 and 40 s)")
     for vid in list(beats.get("open_loops", [])) + [beats.get("surprise"), beats.get("loop_back")]:
         if vid is not None and vid not in ids:
@@ -188,8 +191,13 @@ def check_script(film, facts_doc=None):
     return sorted(set(errs), key=errs.index), {"words": total, "lines": len(lines)}
 
 
-def check_beats(film, tl):
-    """After the voice exists: hook inside 3 s, open loops near 10, 25, 40 s, surprise mid-film."""
+def check_beats(film, tl, story=None):
+    """After the voice exists: hook inside 3 s, open loops near 10, 25, 40 s, surprise mid-film. For kit_version >= 3
+    the story beats decide instead (psl.story.check_timing: beat windows, payoff at 60 to 85%, wow at 35 to 65%, turn
+    density); its warnings are not returned here."""
+    from .story import check_timing, is_v3
+    if is_v3(film):
+        return check_timing(film, story, tl)[0] if story is not None else ["story.json is missing (kit_version 3)"]
     p = preset()["script"]
     errs = []
     v = {x["id"]: x for x in tl["voice"]}

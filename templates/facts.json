@@ -2,5 +2,16 @@
  "topic": "",
  "claim": "",
  "mechanism": "",
+ "angle": {
+  "object": "",
+  "object_words": [],
+  "belief": null,
+  "inversion": null,
+  "wow_fact": "",
+  "stake": "",
+  "payoff_picture": "",
+  "ab_pair": null,
+  "topic_gate": {"object": false, "inversion_or_scale": false, "ab_payoff": false, "stake": false}
+ },
  "facts": []
 }

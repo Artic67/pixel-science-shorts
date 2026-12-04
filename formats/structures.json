@@ -1,0 +1,64 @@
+{
+ "note": "Story structures for kit_version 3. window: [start, end] as fractions of runtime that the beat must sit inside (tolerance in story.py WINDOW_TOL). opens/closes: 'main' is the film's main question. wow: the beat that carries angle.wow_fact. payoff: the beat that closes the main question with a picture. Picture types: wide, macro, diagram, ab, race, cutaway, human_scale. max_numbers: headline numbers the beat may introduce.",
+ "picture_types": ["wide", "macro", "diagram", "ab", "race", "cutaway", "human_scale"],
+ "structures": {
+  "inversion": {
+   "use": "the topic flips a belief the viewer holds about the object (ice starts fire, a heavy thing floats)",
+   "beats": [
+    {"role": "shown_inversion", "job": "show the familiar behaviour of the object, big and fast, with no explanation", "window": [0.0, 0.06], "picture": ["macro", "wide"], "max_numbers": 0, "optional": true},
+    {"role": "hook_tease", "job": "line 1 names the object and states the inversion; the picture shows a partial result (smoke, a crack, a counter starting)", "window": [0.0, 0.12], "picture": ["macro", "wide", "human_scale"], "max_numbers": 0, "opens": ["main"]},
+    {"role": "gap_stake", "job": "say why the obvious attempt fails and why the viewer should care", "window": [0.06, 0.28], "picture": ["human_scale", "ab", "macro"], "max_numbers": 1},
+    {"role": "mechanism", "job": "one cause and its effect, shown moving; every number gets its consequence", "window": [0.15, 0.50], "picture": ["diagram", "cutaway", "macro"], "max_numbers": 2},
+    {"role": "turn", "job": "the wow fact, set up as a question the viewer did not think to ask, then shown", "window": [0.35, 0.67], "picture": ["macro", "human_scale", "cutaway"], "max_numbers": 1, "wow": true},
+    {"role": "complication", "job": "the catch that makes it hard, and what beats it", "window": [0.45, 0.78], "picture": ["macro", "diagram", "ab"], "max_numbers": 1, "optional": true},
+    {"role": "payoff", "job": "the full proof as a picture: the A/B or race, biggest and brightest event of the film", "window": [0.60, 0.97], "picture": ["ab", "race", "macro"], "max_numbers": 2, "closes": ["main"], "payoff": true},
+    {"role": "button", "job": "one short line that lands the payoff or bridges into frame 0", "window": [0.85, 1.0], "picture": ["ab", "race", "macro", "wide"], "max_numbers": 0, "optional": true}
+   ]
+  },
+  "myth_bust": {
+   "use": "a widely held belief is wrong, and a test can show it (misconception first, then refutation)",
+   "beats": [
+    {"role": "belief", "job": "state the belief the way most people hold it, over the object", "window": [0.0, 0.12], "picture": ["wide", "macro", "human_scale"], "max_numbers": 0, "opens": ["main"]},
+    {"role": "quick_test", "job": "a quick test that seems to confirm the belief", "window": [0.05, 0.30], "picture": ["macro", "human_scale"], "max_numbers": 1},
+    {"role": "but", "job": "the detail the quick test missed", "window": [0.15, 0.42], "picture": ["macro", "diagram"], "max_numbers": 1},
+    {"role": "real_test", "job": "the fair test and its surprising result: the wow fact", "window": [0.30, 0.67], "picture": ["ab", "macro", "race"], "max_numbers": 1, "wow": true},
+    {"role": "mechanism", "job": "why the real result happens, shown moving", "window": [0.42, 0.78], "picture": ["diagram", "cutaway"], "max_numbers": 2},
+    {"role": "payoff", "job": "the belief and the truth side by side, settled by picture", "window": [0.60, 0.97], "picture": ["ab", "race"], "max_numbers": 2, "closes": ["main"], "payoff": true},
+    {"role": "button", "job": "one short line that lands it or bridges into frame 0", "window": [0.85, 1.0], "picture": ["ab", "race", "wide"], "max_numbers": 0, "optional": true}
+   ]
+  },
+  "scale_shock": {
+   "use": "one number breaks intuition once the viewer sees it against a familiar reference (the Sun and bombs)",
+   "beats": [
+    {"role": "object", "job": "the object, big on frame 0, with the question about its size or power", "window": [0.0, 0.10], "picture": ["wide", "macro", "human_scale"], "max_numbers": 0, "opens": ["main"]},
+    {"role": "reference", "job": "an everyday reference the viewer already feels", "window": [0.04, 0.25], "picture": ["human_scale", "macro"], "max_numbers": 1},
+    {"role": "escalation", "job": "climb in steps with a live counter; each step is a turn", "window": [0.15, 0.50], "picture": ["race", "diagram", "wide"], "max_numbers": 2},
+    {"role": "breaker", "job": "the number that breaks intuition: the wow fact", "window": [0.35, 0.67], "picture": ["race", "ab", "wide"], "max_numbers": 1, "wow": true},
+    {"role": "payoff", "job": "A/B or race on a linear scale that makes the gap visible", "window": [0.60, 0.97], "picture": ["ab", "race"], "max_numbers": 2, "closes": ["main"], "payoff": true},
+    {"role": "button", "job": "one short line, or a bridge into frame 0", "window": [0.85, 1.0], "picture": ["ab", "race", "wide"], "max_numbers": 0, "optional": true}
+   ]
+  },
+  "mystery": {
+   "use": "something failed or happened and the cause is not the obvious one (round windows)",
+   "beats": [
+    {"role": "event", "job": "the event on frame 0: a crash, a crack, a failure", "window": [0.0, 0.10], "picture": ["wide", "macro"], "max_numbers": 0, "opens": ["main"]},
+    {"role": "clues", "job": "what investigators saw, one clue per line", "window": [0.06, 0.35], "picture": ["macro", "cutaway", "diagram"], "max_numbers": 2},
+    {"role": "wrong_suspect", "job": "the cause everyone suspected, and why it does not fit", "window": [0.20, 0.50], "picture": ["macro", "diagram"], "max_numbers": 1},
+    {"role": "real_cause", "job": "the real cause: the wow fact, shown", "window": [0.35, 0.67], "picture": ["cutaway", "diagram", "macro"], "max_numbers": 1, "wow": true},
+    {"role": "payoff", "job": "the fix shown working against the old design, side by side", "window": [0.60, 0.97], "picture": ["ab", "race", "cutaway"], "max_numbers": 2, "closes": ["main"], "payoff": true},
+    {"role": "button", "job": "one short line, or a bridge into frame 0", "window": [0.85, 1.0], "picture": ["ab", "wide", "macro"], "max_numbers": 0, "optional": true}
+   ]
+  },
+  "what_if": {
+   "use": "a hypothetical whose steps get stranger, ending on a picture (stop the Earth, drop a ball through it)",
+   "beats": [
+    {"role": "setup", "job": "the scenario on frame 0, with the object big", "window": [0.0, 0.12], "picture": ["wide", "human_scale"], "max_numbers": 0, "opens": ["main"]},
+    {"role": "step1", "job": "the first consequence", "window": [0.06, 0.38], "picture": ["wide", "macro", "diagram"], "max_numbers": 2},
+    {"role": "step2", "job": "a worse or stranger consequence", "window": [0.22, 0.58], "picture": ["wide", "cutaway", "macro"], "max_numbers": 1},
+    {"role": "reversal", "job": "the reversal or anticlimax nobody expects: the wow fact", "window": [0.35, 0.67], "picture": ["macro", "human_scale", "wide"], "max_numbers": 1, "wow": true},
+    {"role": "payoff", "job": "the payoff picture that answers the scenario", "window": [0.60, 0.97], "picture": ["ab", "race", "wide", "macro"], "max_numbers": 2, "closes": ["main"], "payoff": true},
+    {"role": "button", "job": "one short line, or a bridge into frame 0", "window": [0.85, 1.0], "picture": ["ab", "wide", "macro"], "max_numbers": 0, "optional": true}
+   ]
+  }
+ }
+}

@@ -9,7 +9,12 @@ A failing gate makes `psci.py build` exit 1. Numbers for each run are in `review
 |---|---|---|
 | facts | a number lacks a unit, type or source; a computed number's arithmetic does not re-run to its value | researcher |
 | film.json | unknown archetype, param, camera setup, ease, transition; voice id missing or used twice | art director |
-| script | not 140 to 160 words; no question hook; a line over 16 words; a prose rule broken; a caption without a highlight; a number that no fact displays; a counter without a fact | writer |
+| script | outside the format's word window; no question hook (films below kit_version 3); a line over 16 words; a prose rule broken; a caption without a highlight; a number that no fact displays; a counter without a fact | writer |
+| angle (v3) | no `angle` block; `wow_fact` not a fact id; topic gate under 3 of 4, or no A/B and no payoff picture | researcher |
+| story (v3) | no `story.json`; package short of 5 hooks of 3 types or 3 last lines; title over 40 characters or without the object in its first 35; beats out of the structure's order or outside its windows (tolerance 5% of runtime); a question closed before it opens, a side question never closed, the main question not closed by the payoff beat; wow beat not at 35 to 65% or without `angle.wow_fact`; payoff beat planned before 60%; question count outside the format | story editor |
+| script v3 | a line without `beat` or `show`; lines out of beat order; a number without `fact` and `means` or outside its fact's display; more headline numbers than the format allows (6 standard, 4 tight); two procedure lines in a row in one beat; hook over 12 words or without the object in its first 8 words; more than one line after the payoff, or one over 8 words; a voiced beat without a line | writer |
+| story timing (v3) | on the voice timing (estimated in `check`, measured in `build` as `script_beats`): hook starts after 1 s; a beat starts outside its window by more than 10% of runtime; payoff beat outside 60 to 85%; wow beat outside 35 to 65%; fewer turn lines than one per 12 s; one composition over 6 s in a row | writer, story editor, art director |
+| story warnings (v3) | curiosity debt (no open question for more than 8 s, the last 3 s excluded); a `show` that repeats the previous line; a ratio over 50 on a log axis; line 1 or the last line differs from the package | story editor, writer, art director |
 
 ## Picture
 
@@ -39,6 +44,8 @@ A failing gate makes `psci.py build` exit 1. Numbers for each run are in `review
 | scale_measure | every size an archetype measures from its painted pixels (`sc.size(..., drawn=)`) is within 10% (or 1 px) of its labelled size, and main-plane sizes follow the scene ruler | 10% | archetype / art director |
 | parallax | every exterior scene (terrain_diorama, human_scale) has 5 or more moving layers at distinct depths and a camera drift of 4 px or more | 5 layers, 4 px | animator (camera) / archetype |
 | light_plan | each scene states a key light, a rim or backlight and a practical light | all | archetype code |
+| payoff_peak (v3) | the scene with the payoff beat's first line: subject height, mean subject luma and subject motion against every scene | 35% of frame height; at least 95% of the film's brightest and most moving subject | art director, animator |
+| composition_run (v3) | consecutive scenes with the same archetype, params and camera setup, final 1 s hold excluded | 6 s | art director |
 
 ## Text
 
@@ -51,7 +58,10 @@ A failing gate makes `psci.py build` exit 1. Numbers for each run are in `review
 | caption_placeholders | a caption whose text holds a blank (`_`, `____`, `??`, `XX`, `[ ]`) or that is drawn with a hidden-number placeholder (reveal after start; checked on the rendered amber layer too). Also checked before render in `script` | writer, engine |
 | text_margin | caption boxes (outline included) keep 24 px each side at 1080 wide and stay inside the frame; annotation label boxes plus outline never touch or cross the frame edge. Captions wrap to two lines on their own when one line would break the margin | engine, animator |
 | counter_facts | a counter that names a fact shows that value within 2% | art director |
-| script_beats | hook starts in the first second and lands by about 3 s; open loops near 10, 25, 40 s; surprise mid-film | writer |
+| script_beats | before kit_version 3: hook starts in the first second and lands by about 3 s, open loops near 10, 25 and 40 s, surprise mid-film. kit_version 3: the story timing row above | writer |
+| text_budget (v3) | chips on one frame (annotations and archetype text), the source chip and speed tag excluded | 2 | art director |
+| unit_mix (v3) | one kind of quantity (length, mass, temperature, speed) in metric and imperial units on one frame, caption and chips together | none | art director, writer |
+| named_labels (v3) | while a line is spoken, every label of the scene whose words or numbers the line says is on screen and inside the frame | none | art director, animator |
 
 ## Audio
 

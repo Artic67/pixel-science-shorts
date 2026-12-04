@@ -1,0 +1,333 @@
+{
+ "topic": "How ice can actually start a fire",
+ "claim": "A lens carved from clear ice focuses sunlight onto tinder and can light it, while the lens itself barely warms; it only works when the ice is clear.",
+ "mechanism": "Light slows in ice (n 1.31) and bends at the curved faces, so a bi-convex ice lens focuses sunlight, at about 1.7 times the focal length of a glass lens of the same shape. Ice absorbs very little visible light, so the light passes through to char cloth. Air bubbles make ice opaque and break up the spot. In our model a 15 cm lens with a 1 cm spot concentrates sunlight about 200 times, about 22 times at 3 cm.",
+ "facts": [
+  {
+   "id": "F1",
+   "tag": "V",
+   "type": "defined",
+   "source": "https://en.wikipedia.org/wiki/Burning_glass",
+   "source_title": "Wikipedia, Burning glass (S15, replaces S1)",
+   "statement": "A burning lens concentrates the Sun's rays onto a small area; an ice lens does the same job",
+   "quote": "is a large convex lens that can concentrate the Sun's rays onto a small area",
+   "note": "S1 (PBS) returned 403; the definition now rests on S15 plus F10"
+  },
+  {
+   "id": "F3",
+   "tag": "V",
+   "type": "measured",
+   "source": "https://en.wikipedia.org/wiki/Refractive_index",
+   "source_title": "Wikipedia, Refractive index (S6); HyperPhysics (S7)",
+   "statement": "Refractive index of ice is 1.31",
+   "value": 1.31,
+   "unit": "ratio",
+   "display": [
+    "1.31",
+    "N 1.31"
+   ],
+   "quote": "Ice | 1.31 (table: Selected refractive indices at 589 nm); HyperPhysics: Ice 1.31",
+   "source2": "https://hyperphysics.gsu.edu/hbase/tables/indrf.html"
+  },
+  {
+   "id": "F3b",
+   "tag": "V",
+   "type": "measured",
+   "source": "https://en.wikipedia.org/wiki/Refractive_index",
+   "source_title": "Wikipedia, Refractive index (S6); HyperPhysics (S7)",
+   "statement": "Refractive index of window glass is 1.52 (water 1.333, air 1.000293)",
+   "value": 1.52,
+   "unit": "ratio",
+   "display": [
+    "1.52",
+    "N 1.52"
+   ],
+   "quote": "Window glass | 1.52; Water | 1.333; Air | 1.000293; HyperPhysics: Typical crown glass 1.52",
+   "source2": "https://hyperphysics.gsu.edu/hbase/tables/indrf.html"
+  },
+  {
+   "id": "F4",
+   "tag": "V",
+   "type": "measured",
+   "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6501920",
+   "source_title": "Warren 2019, Optical properties of ice and snow, Phil. Trans. A (S8)",
+   "statement": "Ice absorbs visible light very weakly; in the thermal infrared it is moderately absorptive",
+   "quote": "Absorption of visible and near-ultraviolet radiation by ice is so weak that absorption of sunlight at these wavelengths in natural snow is dominated by trace amounts of light-absorbing impurities | In the thermal infrared, ice is moderately absorptive",
+   "note": "The facts file dates S8 2018; the article is 2019 (377(2146):20180161). S9 abstract: absorption minimum at 390 nm (near-UV, not blue), absorption length at least 700 m"
+  },
+  {
+   "id": "F5",
+   "tag": "V",
+   "type": "defined",
+   "source": "https://en.wikipedia.org/wiki/Ice",
+   "source_title": "Wikipedia, Ice (replaces S10, S11)",
+   "statement": "Air bubbles and other impurities make ice look opaque instead of transparent",
+   "quote": "Depending on the presence of impurities such as particles of soil or bubbles of air, it can appear transparent or a more or less opaque bluish-white color.",
+   "note": "S10 and S11 could not be fetched (domain refused). The word 'scatter' is not in a fetched source: the film shows scattering only through the ray model (D11) with an ILLUSTRATIVE MODEL chip"
+  },
+  {
+   "id": "F6",
+   "tag": "C",
+   "type": "defined",
+   "source": "https://en.wikipedia.org/wiki/Clear_ice",
+   "source_title": "Wikipedia, Clear ice (S11 not reachable)",
+   "statement": "As ice forms on a lake, dissolved gases are pushed into the water that has not frozen yet",
+   "quote": "dissolved gases being forced downward into the still liquid water as the ice forms",
+   "note": "Article flagged for unclear sourcing. Used only for the SCHEMATIC freezing front in scene 5; narration uses F7"
+  },
+  {
+   "id": "F7",
+   "tag": "V",
+   "type": "defined",
+   "source": "https://www.artofmanliness.com/skills/fire-from-ice-lens/",
+   "source_title": "Art of Manliness (S3); Outdoor Life (S2); Primitive Ways (S4)",
+   "statement": "For clear ice: distilled water, boiled to drive off gas, frozen slowly in an insulated container from the top down",
+   "quote": "boil water first to drive off dissolved gases, then freeze it slowly to minimize bubbles | use an insulated container so it freezes gradually from the top down | OL: buy or make some distilled water | Then boil it for about ten minutes to de-gas the water",
+   "source2": "https://www.outdoorlife.com/blogs/survivalist/2013/03/survival-skills-fire-ice/"
+  },
+  {
+   "id": "F8",
+   "tag": "V",
+   "type": "defined",
+   "source": "https://www.artofmanliness.com/skills/fire-from-ice-lens/",
+   "source_title": "Art of Manliness (S3)",
+   "statement": "Ice lens fire needs bright direct sun, calm air, dry tinder and a good-sized chunk of exceptionally clear ice; it is notoriously difficult",
+   "quote": "bright and direct sunlight, calm air, dry tinder | and most critically, a good-sized chunk of exceptionally clear ice | but in practice it's notoriously difficult"
+  },
+  {
+   "id": "F9",
+   "tag": "V",
+   "type": "defined",
+   "source": "https://primitiveways.com/fire_from_ice.html",
+   "source_title": "Primitive Ways, Bob Gillis (S4)",
+   "statement": "Shave the rough lens with a knife, then melt it smooth with the heat of the hand",
+   "quote": "First shave with a knife to get the rough shape of a lens. | Finish shaping your ice fire lens by using the heat of your hand to melt the ice lens smooth.",
+   "note": "Grinding on stone (S5) not reproduced: the Instructables page body did not load"
+  },
+  {
+   "id": "F10",
+   "tag": "V",
+   "type": "defined",
+   "source": "https://www.outdoorlife.com/blogs/survivalist/2013/03/survival-skills-fire-ice/",
+   "source_title": "Outdoor Life, Tim MacWelch (S2)",
+   "statement": "One writer says fire from ice really works, and that it is so tricky he would rather rub two sticks together",
+   "quote": "yes, you really can get fire from ice | But it's tricky, so difficult, in fact, that I'd truly rather rub two sticks together for fire.",
+   "note": "The dash after tricky in the original is written as a comma here (house rule: no dashes)"
+  },
+  {
+   "id": "F11",
+   "tag": "V",
+   "type": "defined",
+   "source": "https://www.outdoorlife.com/blogs/survivalist/2013/03/survival-skills-fire-ice/",
+   "source_title": "Outdoor Life (S2); Wikipedia, Char cloth (S14)",
+   "statement": "Char cloth is the recommended tinder: a material with a low ignition temperature",
+   "quote": "Aim this hot spot onto a piece of char cloth, which will substantially increase your chances of making flame. | Char cloth ... is a material with low ignition temperature, used as tinder",
+   "source2": "https://en.wikipedia.org/wiki/Charcloth",
+   "note": "349 to 455 C is given by Wikipedia as an autoignition range of charcoal, not tinder ignition (C): not used"
+  },
+  {
+   "id": "F12",
+   "tag": "V",
+   "type": "measured",
+   "source": "https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication1102.pdf",
+   "source_title": "NIST SP 1102, Fire Facts, Lawson 2009 (S12)",
+   "statement": "A typical clear-day solar flux at the ground is about 1 kW/m2",
+   "value": 1.0,
+   "unit": "kW/m2",
+   "display": [
+    "1X",
+    "1"
+   ],
+   "quote": "kW/m2 | ~1 | A typical clear day solar flux on the earth's surface with direct solar radiation",
+   "note": "Text extracted from the PDF locally (bk_pdftxt.py); the table row is on the Heat Flux and Response sheet"
+  },
+  {
+   "id": "F13",
+   "tag": "C",
+   "type": "estimate",
+   "source": "https://sandia.gov/research/publications/details/ignition-and-damage-thresholds-of-materials-at-extreme-incident-radiative-h-2018-01-01",
+   "source_title": "Sandia, Engerer, Brown, Christian (S13)",
+   "statement": "Sandia tested ignition of materials under concentrated sunlight at 100 to 1,000 kW/m2 for about 3 s",
+   "quote": "Abstract not provided. (page lists only title, authors, SAND2017-12317C, DOI 10.2514/6.2018-3764)",
+   "note": "Range not reproduced: the Sandia band and D10 stay off screen"
+  },
+  {
+   "id": "F14",
+   "tag": "V",
+   "type": "defined",
+   "source": "https://en.wikipedia.org/wiki/Burning_glass",
+   "source_title": "Wikipedia, Burning glass (S15)",
+   "statement": "Burning lenses have been known since antiquity and are still used to light fires outdoors",
+   "quote": "Burning glass technology has been known since antiquity, as described by Greek and Roman writers"
+  },
+  {
+   "id": "F15",
+   "tag": "C",
+   "type": "estimate",
+   "source": "https://primitiveways.com/fire_from_ice.html",
+   "source_title": "Primitive Ways, Bob Gillis (S4), one first-hand report",
+   "statement": "One maker reports a focal length of about 10 in on a lens of professionally made clear ice",
+   "value": 0.254,
+   "unit": "m",
+   "display": [
+    "10 IN"
+   ],
+   "quote": "the focal length of the lens was about 10 inches | I used professionally made ice that was very clear."
+  },
+  {
+   "id": "F17",
+   "tag": "V",
+   "type": "defined",
+   "source": "https://en.wikipedia.org/wiki/The_Adventures_of_Captain_Hatteras",
+   "source_title": "Wikipedia, The Adventures of Captain Hatteras (replaces S17)",
+   "statement": "In Jules Verne's 1866 novel, Doctor Clawbonny makes fire with an ice lens",
+   "quote": "Doctor Clawbonny (who is able to make fire with an ice lens",
+   "note": "Description only; the film does not claim the story as fact"
+  },
+  {
+   "id": "F18",
+   "tag": "C",
+   "type": "defined",
+   "source": "https://wildwoodsurvival.com/survival/fire/ice/rb/rbfirefromice1.html",
+   "source_title": "Wildwood Survival, Rob Bicevskis (S18), one account",
+   "statement": "One maker spent many hours on a large lens from a thin blank and could not concentrate enough light",
+   "quote": "I spent many hours shaping the blank into a lens. | The result was not enough sunlight was concentrated to light any tinder.",
+   "note": "Single account: not on screen"
+  },
+  {
+   "id": "A1",
+   "tag": "A",
+   "type": "chosen",
+   "statement": "Lens diameter 0.15 m (6 in)",
+   "value": 0.15,
+   "unit": "m",
+   "display": [
+    "15 CM",
+    "6 INCH",
+    "6"
+   ],
+   "note": "From S5, whose page body did not load; kept as the film's assumption with a chip"
+  },
+  {
+   "id": "A2",
+   "tag": "A",
+   "type": "chosen",
+   "statement": "Spot diameter 0.01 m for a well-made lens",
+   "value": 0.01,
+   "unit": "m",
+   "display": [
+    "1 CM",
+    "1"
+   ],
+   "note": "Assumption; shown with ASSUMES 1 CM SPOT"
+  },
+  {
+   "id": "A2b",
+   "tag": "A",
+   "type": "chosen",
+   "statement": "Blurred spot diameter 0.03 m (input of D6)",
+   "value": 0.03,
+   "unit": "m",
+   "display": [
+    "3 CM",
+    "3"
+   ],
+   "note": "Second spot size of the facts file model"
+  },
+  {
+   "id": "A3",
+   "tag": "A",
+   "type": "chosen",
+   "statement": "Transmission 90 percent",
+   "value": 0.9,
+   "unit": "ratio",
+   "display": [
+    "90%"
+   ],
+   "note": "Bubbles, rough surface and two surface reflections of 1.8% (D3)"
+  },
+  {
+   "id": "D2",
+   "tag": "D",
+   "type": "computed",
+   "statement": "Same shape: an ice lens has a focal length 1.68 times that of glass",
+   "value": 1.677,
+   "unit": "ratio",
+   "display": [
+    "1.7X",
+    "1.7",
+    "1.68X"
+   ],
+   "from": [
+    "F3",
+    "F3b"
+   ],
+   "check": {
+    "expr": "(F3b - 1) / (F3 - 1)",
+    "tol": 0.002
+   }
+  },
+  {
+   "id": "D5",
+   "tag": "D",
+   "type": "computed",
+   "statement": "A 0.15 m lens with a 1 cm spot at 90% transmission concentrates sunlight about 200 times",
+   "value": 202.5,
+   "unit": "ratio",
+   "display": [
+    "200X",
+    "200"
+   ],
+   "from": [
+    "A1",
+    "A2",
+    "A3"
+   ],
+   "check": {
+    "expr": "(A1 / A2) ** 2 * A3",
+    "tol": 0.001
+   }
+  },
+  {
+   "id": "D6",
+   "tag": "D",
+   "type": "computed",
+   "statement": "The same lens with a 3 cm spot concentrates sunlight about 22 times",
+   "value": 22.5,
+   "unit": "ratio",
+   "display": [
+    "22X",
+    "22"
+   ],
+   "from": [
+    "A1",
+    "A2b",
+    "A3"
+   ],
+   "check": {
+    "expr": "(A1 / A2b) ** 2 * A3",
+    "tol": 0.001
+   },
+   "note": "22.5 rounds to 22 as the facts file writes it"
+  }
+ ],
+ "angle": {
+  "object": "ice lens",
+  "object_words": [
+   "ice",
+   "lens"
+  ],
+  "belief": "ice puts fires out",
+  "inversion": "a clear ice lens can light a fire",
+  "wow_fact": "F4",
+  "stake": "you could light a fire with no matches on a cold sunny day",
+  "payoff_picture": "clear and cloudy ice lenses side by side, one spot catches",
+  "ab_pair": "clear ice lens against cloudy ice lens",
+  "topic_gate": {
+   "object": true,
+   "inversion_or_scale": true,
+   "ab_payoff": true,
+   "stake": false
+  }
+ }
+}

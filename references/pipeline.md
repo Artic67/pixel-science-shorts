@@ -1,7 +1,8 @@
 # Pipeline
 
 ```
-topic -> facts.json -> script.json -> film.json (scenes) -> film.json (motion) -> film.json (sound)
+topic -> facts.json (with angle) -> story.json -> cold read (package) -> script.json -> tighten -> cold reads
+      -> script report -> film.json (scenes) -> film.json (motion) -> film.json (sound)
       -> voice -> timeline -> render (cached) -> audio mix -> encode -> gates -> review pack -> review -> deliver
 ```
 
@@ -9,8 +10,13 @@ topic -> facts.json -> script.json -> film.json (scenes) -> film.json (motion) -
 
 | Stage | Input | Output | Done when |
 |---|---|---|---|
-| research | `brief.json` | `facts.json` | `check` shows facts ok |
-| script | `facts.json` | `script.json` | `check` shows script ok once scenes exist |
+| research | `brief.json` | `facts.json` with `angle` | `story-check` shows angle ok |
+| angle and package | `facts.json`, `structures.json` | `story.json` | `story-check` exits 0 |
+| package cold read | `coldread/pass1_package.txt` from `cold-read` | `story_review.json` package part | ranking recorded in `run_notes.md` |
+| script | `story.json`, `facts.json` | `script.json` | `check` shows script and script v3 ok once scenes exist |
+| tighten | `script.json` | `script.json` | 10 to 15% fewer words, claims unchanged |
+| script cold reads | `coldread/pass2/*.txt`, `coldread/pass3_loop.txt` | `story_review.json` prediction and loop parts | wow fact not predicted |
+| script report | all of the above | `review/script_report.md` | `script-report` exits 0 |
 | storyboard | `script.json`, `facts.json`, catalog | `film.json` scenes | `check` passes |
 | motion | `film.json`, `script.json` | camera, motion, timing | `build --draft` picture gates pass |
 | sound | `film.json` | `audio`, `sfx` | `check` passes |
@@ -48,6 +54,7 @@ exact gate text.
 - The orchestrator reads command summaries (a few lines each), never frames, caches or logs.
 - The catalog is read by the art director; the orchestrator does not need it.
 - One reviewer per pack, fresh, with only `review/` in view.
+- One cold viewer per pass, fresh, text only, under 15K tokens: the prompt carries the text it may see and nothing else.
 - A stage that fails twice: read its section here and the gate's row in `qc.md`, then retry once with
   the gate text in the prompt. A third failure is reported to the user with the evidence.
 
