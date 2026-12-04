@@ -83,6 +83,18 @@ Go through the contact sheets in order as a viewer with the sound off.
 
 `verdict` is `fail` when the answer is unclear on mute.
 
+## Part 3: retention pass (kit_version 3 films)
+
+Go through the sheets once more as a viewer with sound on and the thumb ready, and add to `viewer.json`:
+
+- `swipe_at`: the second you would most likely swipe and the reason (`{"t": 9.5, "reason": "the answer is already
+  shown"}`), or `null`.
+- `questions_open`: per sheet, the questions you hold at its last cell (`{"sheet_01": ["how?"]}`).
+- `payoff_seen_at`: the second the film's question is answered by picture.
+- `peak_is_end`: `"yes"` when the largest visual moment comes in the last third, `"no"` otherwise.
+
+These fields do not change the checklist above; they feed `run_notes.md` and the analytics sheet.
+
 Return one line: the items answered no, and the verdict.
 
 ## Iteration reviews

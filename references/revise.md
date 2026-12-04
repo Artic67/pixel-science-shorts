@@ -36,6 +36,13 @@ If a note fits two scenes, change both and say so.
 | wrong fact | back to the researcher: fix `facts.json`, then the lines that use it | as needed |
 | different place, time of day | scene param (`tod`, `setting`) | that scene |
 | cut scene X | remove it and move its voice ids to a neighbour, or drop the lines in `script.json` | neighbours whose length changes |
+| the hook is weak, I'd swipe | rerun the package test (fresh cold viewer) on the existing candidates plus 3 new ones; swap line 1, its caption and frame 0 | first scene |
+| the answer comes too early | move the line that shows the result into the payoff beat; leave only a tease (smoke, a counter starting) in the first 5 s | the scenes whose lines move |
+| it gets boring in the middle | add a turn: rewrite one "and then" line as a "but" or a "so", or open a new question in that beat; check curiosity debt in `script-report` | scenes whose length changes |
+| the surprise isn't surprising | move the wow fact into the turn beat and cut the line that hints at it earlier; rerun the prediction test | scenes whose lines change |
+| too many numbers | cut numbers down to the format's budget, keep the ones with the strongest `means` | scenes whose lines change |
+| the end is flat | enlarge the payoff (subject to 35% of the frame or more, the brightest and most moving event), cut lines after it to one of 8 words | payoff scene and after |
+| doesn't loop | rewrite the last line from `package.last_lines` so it leads into line 1, or set `"ending": "hold"` | last scene |
 
 ## Guardrails
 

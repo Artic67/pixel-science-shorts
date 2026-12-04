@@ -39,8 +39,25 @@ Target 2.8 or higher. Do not use ffmpeg scene detection for cut counting: dither
 Shot-change count: ffmpeg -i film.mp4 -vf "fps=1/3,scale=216:384,tile=6x4" -frames:v 1 sheet.png, then view the sheet and count.
 
 AFTER EACH UPLOAD
-Record in analytics.csv at 48 h and 7 d: views, engaged views, viewed vs swiped away, average view duration, average % viewed, subscribers gained. Change one variable per film when testing.
+Record in analytics.csv at 48 h and 7 d: views, engaged views, viewed vs swiped away, average view duration, average % viewed, subscribers gained. Also record structure, hook_type, format and experiment from out/meta.json. Change one variable per film when testing.
 ```
+
+## PART 1B. STORY RULES (kit_version 3, enforced by `psci.py check` and the cold viewer)
+
+- **Structure first.** Every film picks one of five structures (`inversion`, `myth_bust`, `scale_shock`, `mystery`, `what_if`) in `formats/structures.json`; the beats, their windows and their jobs follow from it.
+- **Hook.** Line 1 names the object within 8 words, 12 words at most, any of five hook types. A question mark is optional. A rhetorical question the title answers is a weak hook (icefire).
+- **Withhold the answer.** A partial result in the first 5 s, the full proof at 60 to 85% of runtime. The wow fact sits at 35 to 65%.
+- **Turns.** One "but" or "so" line per 12 s; never two procedure lines in a row.
+- **Numbers.** At most 6 headline numbers (4 in a tight film), each with a meaning anchor.
+- **End on the peak.** The payoff subject fills 35% of the frame height or more and is the brightest, most moving subject; at most one short line after it.
+
+Analytics columns (one row per film per checkpoint):
+
+```
+film,date,checkpoint,views,engaged_views,viewed_pct,swiped_pct,avg_view_s,avg_pct_viewed,subs,structure,hook_type,format,experiment,runtime_s
+```
+
+Length test: make two films on comparable topics, one `standard` and one `tight` (`psci.py new <slug> --format tight --experiment len-a`), and compare viewed vs swiped away and average % viewed. Evidence on length is mixed (see the research notes kept outside the repository); the default stays standard until this channel's own data says otherwise.
 
 ## PART 2. EVIDENCE
 

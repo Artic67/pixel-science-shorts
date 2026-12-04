@@ -74,9 +74,14 @@ reports them).
 
 | # | Stage | Who | Reads | Writes | Check |
 |---|---|---|---|---|---|
-| 0 | Open the film | you | the user's line | `films/<slug>/` | `psci.py new <slug> --topic "..." [--ending loop|hold] [--palette water|windows|sun|storm]` |
-| 1 | Research | researcher subagent | `brief.json`, `roles/researcher.md` | `facts.json` | `psci.py check` (facts part) |
-| 2 | Script | writer subagent | `facts.json`, `roles/writer.md` | `script.json` | `psci.py check` (script part, after stage 3) |
+| 0 | Open the film | you | the user's line | `films/<slug>/` | `psci.py new <slug> --topic "..." [--format standard|tight] [--ending loop|hold] [--palette water|windows|sun|storm]` |
+| 1 | Research | researcher subagent | `brief.json`, `roles/researcher.md` | `facts.json` with `angle` | `psci.py story-check` (angle part) |
+| 1.5 | Angle and package | story editor subagent | `facts.json`, `brief.json`, `formats/structures.json`, `roles/story_editor.md` | `story.json` | `psci.py story-check` |
+| 1.6 | Package cold read | cold viewer subagent, fresh | title, frame 0 text, hooks (in its prompt), `roles/cold_viewer.md` | `story_review.json` (package) | ranking in `run_notes.md` |
+| 2 | Script | writer subagent | `story.json`, `facts.json`, `roles/writer.md` | `script.json` | `psci.py check` (script parts, after stage 3) |
+| 2.5 | Tighten | writer, second pass | `script.json` | `script.json` | 10 to 15% fewer words, claims unchanged |
+| 2.6 | Script cold reads | cold viewer subagents, fresh each | lines with captions and `show` (in the prompt) | `story_review.json` (prediction, loop) | wow fact not predicted |
+| 2.7 | Retention report | you | nothing | `review/script_report.md` | `psci.py script-report` exits 0 |
 | 3 | Storyboard | art director subagent | `script.json`, `facts.json`, `psci.py catalog`, `roles/art_director.md` | `film.json` scenes | `psci.py check` |
 | 4 | Motion | animator subagent | `film.json`, `roles/animator.md` | `film.json` camera, motion, annotation timing | `psci.py check`, then `psci.py build --draft` |
 | 5 | Sound | sound subagent (or you, it is small) | `film.json`, `roles/sound.md` | `film.json` audio and sfx | `psci.py check` |
@@ -86,10 +91,17 @@ reports them).
 
 Stage notes:
 
-- **Stage 0.** Pick a short slug. Default mood `wonder`, default length 55 s. Record both in `brief.json`
-  (the command does it).
+- **Stage 0.** Pick a short slug. Default mood `wonder`, default format `standard` (50 to 60 s); `--format tight`
+  makes a 30 to 40 s film for a length test, `--experiment "<label>"` names the test. The command records them in
+  `brief.json` and sets `kit_version` 3; the templates it copies include `story.json`.
   A film may override the word and length windows in `brief.json`:
   `"format_overrides": {"script": {"words": [lo, hi]}, "duration_s": {"min": a, "max": b}}`. Nothing else can be overridden.
+- **Stages 1.5 to 2.7 (kit_version 3).** The story is planned before a word of script exists
+  (`references/writing.md`). The cold viewer never sees `facts.json` or the story notes: put into
+  its prompt only what a viewer would see (the title, a text description of frame 0, the lines with captions and
+  `show`, revealed in order). Spawn a new one for each pass. A failed pass goes back to the story editor (package) or
+  the writer (script) with the evidence; at most 2 rounds. `script-report` lists the hard flags (every story check plus
+  the cold-viewer results); it must exit 0 before stage 3.
 - **Subagent prompts** are short: the film folder path, the role file path, the files to read, the file to
   write, and the check command to run before returning. Role files live in `KIT/references/roles/`.
 - **Stage 4 draft.** `build --draft` is silent and uses estimated timing. It catches picture gates early
@@ -101,14 +113,16 @@ Stage notes:
   `references/qc.md`.
 - **Stage 7.** Spawn a new reviewer for every pack. Give it only the `review/` folder, the role file and
   the style bible. It runs four audits (scale, text, holds, repeats), answers an 11-item craft checklist with yes or
-  no and one line of evidence each, lists defects, and reports what it understood on mute. Then compare
+  no and one line of evidence each, lists defects, and reports what it understood on mute. For kit_version 3 films it
+  adds a retention pass (`swipe_at`, `questions_open`, `payoff_seen_at`, `peak_is_end`) to `viewer.json`. Then compare
   `viewer.json.understood_claim` with `facts.json.claim` yourself and set `"claim_match": true` or `false` in
   `viewer.json` with one line of reason. The film passes when every item is yes or n/a. Send each "no" with its
   evidence to the art director (look) or animator (motion), rebuild, and review again with a paired A/B reviewer
   (`roles/reviewer_ab.md`). At most 3 fix rounds; `psci.py scores` logs each round in `review/checklist_log.json`.
   If items still fail after round 3, deliver nothing, and report them. The 0 to 5 style scores are retired: they
   clustered at 3 to 5 and did not separate a weak cut from a strong one (`docs/refstudy_phase3.md`).
-- **Stage 8.** `deliver` writes `out/film.mp4`, `out/sources.md`, `out/description.txt`. Then give the user
+- **Stage 8.** `deliver` writes `out/film.mp4`, `out/sources.md`, `out/description.txt` and `out/meta.json` (the
+  analytics fields). Then give the user
   the paths, the gate count, the style average, the voice engine and your assumptions, in a few lines.
   Only when the user rules out reviewer subagents: `deliver --manual-review "what they checked" --reviewer NAME`
   replaces the fresh reviewer pass (gates must still pass), logs note, date and reviewer in `run_notes.md` and
@@ -160,13 +174,15 @@ session lives outside the repository and is never copied in or committed.
 films/<slug>/
   brief.json        topic, mood, length (stage 0)
   run_notes.md      assumptions and the stage log
-  facts.json        claim plus sourced facts (stage 1)
-  script.json       title, voice lines with captions, beats, description (stage 2)
+  facts.json        claim, angle and sourced facts (stage 1)
+  story.json        structure, package, questions, beat sheet (stage 1.5)
+  story_review.json cold-viewer passes (stages 1.6 and 2.6)
+  script.json       title, voice lines with beats, captions, picture jobs, number meanings (stage 2)
   film.json         palette grade, scenes, camera, motion, annotations, audio (stages 3 to 5)
   audio/            voice files, stems, mix, reports
   build/            cache, timeline.json, cues.json, gates.json, film.mp4, usage.json
   review/           contact sheets, keyframes, style sheets, crops, reports, scores
-  out/              film.mp4, sources.md, description.txt
+  out/              film.mp4, sources.md, description.txt, meta.json (structure, hook type, format, experiment)
 ```
 
 ## Kit options from the reference study
@@ -190,7 +206,7 @@ The checklist ranks two cuts reliably but found only a third of a second film's 
 | `references/qc.md` | a gate failed: what it measures, who owns the fix, past defects |
 | `references/audio.md` | voice engines, music moods, effects, detectors |
 | `references/revise.md` | every /revise |
-| `references/writing.md` | script structure and the prose rules |
+| `references/writing.md` | story structures, the rules behind the story checks, the prose rules |
 | `references/new-archetype.md` | only for a missing archetype |
 | `references/roles/*.md` | given to the matching subagent, never loaded by you in full |
 
