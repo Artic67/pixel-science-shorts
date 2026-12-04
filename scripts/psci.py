@@ -6,6 +6,7 @@
   psci.py check <film_dir>                  facts.json, film.json structure, script rules (nothing is rendered)
   psci.py story-check <film_dir>            kit_version 3: angle in facts.json and story.json (before the script exists)
   psci.py script-report <film_dir>          kit_version 3: review/script_report.md, one row per line plus the hard flags
+  psci.py cold-read <film_dir>              kit_version 3: coldread/ inputs for the cold viewer (viewer-visible text only)
   psci.py tts <film_dir> [--engine openrouter|kokoro|auto]
   psci.py build <film_dir> [--draft]        check, voice, timeline, render changed scenes, audio, encode, gates, review pack
   psci.py diff <film_dir>                   scene-level changes since the last build (run before a revise build)
@@ -261,20 +262,86 @@ def cmd_story_check(a):
     sys.exit(0 if not (probs or p2) else 1)
 
 
+def cmd_cold_read(a):
+    """Write the cold viewer's inputs to <film>/coldread/: only what a viewer would see (title, frame 0 text, hooks,
+    lines with captions and picture jobs). Pass 2 gets one file per beat, read in order; pass 3 the whole timed script."""
+    from psl import read_json, spec
+    d = Path(a.film_dir)
+    story = load_story(d) or {}
+    pk = story.get("package") or {}
+    out = d / "coldread"
+    (out / "pass2").mkdir(parents=True, exist_ok=True)
+
+    def cap(v):
+        caps = v.get("captions") or [{"text": v.get("caption", "")}]
+        return " / ".join(c["text"].replace("*", "") for c in caps)
+
+    def row(v):
+        return f"  \"{v['text']}\"\n    caption: {cap(v)}\n    on screen: {v.get('show', '')}"
+
+    hooks = "\n".join(f"  {i}. \"{h.get('line')}\"   caption: {str(h.get('caption', '')).replace('*', '')}"
+                      for i, h in enumerate(pk.get("hooks") or []))
+    (out / "pass1_package.txt").write_text(
+        "COLD READ, PASS 1 (package test)\n\n"
+        f"Title shown under the Short in the feed:\n  {pk.get('title', '')}\n\n"
+        f"Frame 0 (what is on screen at 0.0 s):\n  {pk.get('frame0', '')}\n\n"
+        f"Hook candidates (spoken line, then the caption):\n{hooks}\n", encoding="utf-8")
+    sp = d / "script.json"
+    if not sp.exists() or not read_json(sp).get("lines"):
+        say(f"cold read: wrote {out / 'pass1_package.txt'} (no script yet)")
+        return
+    lines = read_json(sp)["lines"]
+    groups = []
+    for v in lines:
+        if not groups or groups[-1][0] != v.get("beat"):
+            groups.append((v.get("beat"), []))
+        groups[-1][1].append(v)
+    for old in (out / "pass2").glob("*.txt"):
+        old.unlink()
+    head = f"Title: {pk.get('title', '')}\nFrame 0: {pk.get('frame0', '')}\n\n"
+    for i, (b, vs) in enumerate(groups, 1):
+        body = "\n".join(row(v) for v in vs)
+        (out / "pass2" / f"{i:02d}.txt").write_text((head if i == 1 else "") + f"PART {i} of {len(groups)}\n{body}\n",
+                                                   encoding="utf-8")
+    film = {"scenes": [{"id": "s", "archetype": "x", "voice": [dict(v) for v in lines]}]}
+    _, tl = spec.resolve(film)
+    at = {x["id"]: x["speech"][0] for x in tl["voice"]}
+    parts = [f"PART {i}\n" + "\n".join(f"[{at[v['id']]:.1f} s] " + row(v).lstrip() for v in vs)
+             for i, (b, vs) in enumerate(groups, 1)]
+    film_d = read_json(d / "film.json") if (d / "film.json").exists() else {}
+    (out / "pass3_loop.txt").write_text(
+        head + "\n\n".join(parts) + f"\n\nENDING: {film_d.get('ending', 'loop')} (about {tl['duration']:.0f} s). "
+        "Then the Short starts again:\n" + row(lines[0]) + "\n", encoding="utf-8")
+    wow = next((i for i, (b, _) in enumerate(groups, 1) if b == story.get("wow_beat")), "?")
+    say(f"cold read: wrote pass1_package.txt, pass2/01..{len(groups):02d}.txt, pass3_loop.txt in {out}")
+    say(f"the wow beat is part {wow} (for the orchestrator; never tell the cold viewer)")
+
+
 def cmd_script_report(a):
     """Stage 2.7: review/script_report.md on the voiced timing when it exists, else on the estimated timing."""
-    from psl import read_json, spec, story as S
+    from psl import checks, read_json, spec, story as S
     d = Path(a.film_dir)
     film, facts = load_film(d)
     story = load_story(d)
     if not S.is_v3(film):
         sys.exit("script-report is for kit_version 3 films")
+    if not film.get("scenes"):              # before the storyboard: one stand-in scene per beat, for timing only
+        script = read_json(d / "script.json")
+        film = dict(film, **{k: script[k] for k in ("title", "structure", "format") if k in script})
+        groups = {}
+        for v in script.get("lines", []):
+            groups.setdefault(v.get("beat") or "none", []).append(dict(v))
+        film["scenes"] = [{"id": f"s_{b}", "archetype": "script_only", "voice": vs} for b, vs in groups.items()]
+        film["beats"] = S.derive_beats(story or {}, S.voice_lines(film))
+        film["_beats_derived"] = True
     vp = d / "audio" / "voice" / "voice.json"
     reg = read_json(vp) if vp.exists() else None
     _, tl = spec.resolve(film, reg)
     rp = d / "story_review.json"
     review = read_json(rp) if rp.exists() else None
-    md, flags, warns = S.report(film, story, facts, tl, estimated=reg is None, review=review)
+    base, _ = checks.check_script(dict(film, ending=film.get("ending") or "hold"), facts)
+    md, flags, warns = S.report(film, story, facts, tl, estimated=reg is None, review=review,
+                                extra=[f"script: {e}" for e in base])
     (d / "review").mkdir(exist_ok=True)
     (d / "review" / "script_report.md").write_text(md, encoding="utf-8")
     say(f"script report: {len(flags)} hard flag(s), {len(warns)} warning(s) -> {d / 'review' / 'script_report.md'}")
@@ -827,7 +894,8 @@ def main():
     p.add_argument("--archetype")
     p.set_defaults(fn=cmd_catalog)
     for name, fn in (("check", cmd_check), ("diff", cmd_diff), ("scores", cmd_scores), ("deliver", cmd_deliver), ("status", cmd_status),
-                     ("story-check", cmd_story_check), ("script-report", cmd_script_report)):
+                     ("story-check", cmd_story_check), ("script-report", cmd_script_report),
+                     ("cold-read", cmd_cold_read)):
         p = sub.add_parser(name)
         p.add_argument("film_dir")
         p.set_defaults(fn=fn)

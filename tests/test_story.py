@@ -227,3 +227,23 @@ def test_new_makes_a_v3_film_with_a_story(tmp_path):
     assert "angle" in read_json(d / "facts.json")
     r = subprocess.run([sys.executable, str(ROOT / "scripts" / "psci.py"), "story-check", str(d)], capture_output=True, text=True)
     assert r.returncode == 1 and "angle" in r.stdout
+
+
+def test_cold_read_writes_only_viewer_text(tmp_path):
+    import shutil
+    d = tmp_path / "f"
+    d.mkdir()
+    film, facts, story, tl = _good((read_json(FX / "film.json"), read_json(FX / "facts.json"),
+                                    read_json(FX / "story.json"), read_json(FX / "timeline.json")))
+    lines = S.voice_lines(film)
+    (d / "story.json").write_text(json.dumps(story), encoding="utf-8")
+    (d / "script.json").write_text(json.dumps({"kit_version": 3, "lines": lines}), encoding="utf-8")
+    (d / "film.json").write_text(json.dumps({"kit_version": 3, "ending": "hold", "scenes": []}), encoding="utf-8")
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "psci.py"), "cold-read", str(d)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr + r.stdout
+    parts = sorted((d / "coldread" / "pass2").glob("*.txt"))
+    assert len(parts) == len({v["beat"] for v in lines})
+    text = "".join(p.read_text(encoding="utf-8") for p in d.glob("coldread/**/*.txt"))
+    assert "F4" not in text and "wow" not in text.lower() and "means" not in text
+    assert "on screen:" in text and "PART 1" in text
+    shutil.rmtree(d)

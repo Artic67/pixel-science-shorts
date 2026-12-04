@@ -75,7 +75,8 @@ No dashes as punctuation. No lists of three. No "not X but Y". No filler vocabul
 
 ## Two passes
 
-1. Draft, then run `python KIT/scripts/psci.py check <film_dir>` and fix every line under `script` and `script v3`.
+1. Draft, then run `python KIT/scripts/psci.py script-report <film_dir>` (it works before the storyboard exists) and
+   fix every hard flag except the cold-read ones, which come later.
 2. **Tighten**: cut 10 to 15% of the words without changing a claim or a number. Record both word counts in
    `run_notes.md`.
 

@@ -99,7 +99,8 @@ Stage notes:
 - **Stages 1.5 to 2.7 (kit_version 3).** The story is planned before a word of script exists
   (`references/writing.md`). The cold viewer never sees `facts.json` or the story notes: put into
   its prompt only what a viewer would see (the title, a text description of frame 0, the lines with captions and
-  `show`, revealed in order). Spawn a new one for each pass. A failed pass goes back to the story editor (package) or
+  `show`, revealed in order); `psci.py cold-read <film>` writes exactly that into `coldread/`, one file per beat for
+  the prediction test. Spawn a new one for each pass. A failed pass goes back to the story editor (package) or
   the writer (script) with the evidence; at most 2 rounds. `script-report` lists the hard flags (every story check plus
   the cold-viewer results); it must exit 0 before stage 3.
 - **Subagent prompts** are short: the film folder path, the role file path, the files to read, the file to

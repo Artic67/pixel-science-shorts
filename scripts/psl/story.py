@@ -470,21 +470,21 @@ def beat_spans(story, tl):
         if b is None:
             continue
         a, e = x["speech"]
-        s0, s1 = spans.get(b, (a, e))
-        spans[b] = (min(s0, a), max(s1, e))
+        s0, s1, _ = spans.get(b, (a, e, a))
+        spans[b] = (min(s0, a), max(s1, e), a)       # (start, end, start of the beat's last line)
     return spans
 
 
 def open_intervals(story, spans, duration):
-    """[(qid, t_open, t_close)]: a question is open from the start of its opening beat to the start of its closing
-    beat (the main question to the start of the payoff); a question never closed stays open to the end."""
+    """[(qid, t_open, t_close)]: a question is open from the start of its opening beat until the answer lands, at the
+    start of the closing beat's last line; a question never closed stays open to the end."""
     out = []
     for q in story.get("questions") or []:
         ob, cb = q.get("opened_by"), q.get("closed_by")
         if ob not in spans:
             continue
         t0 = spans[ob][0]
-        t1 = spans[cb][0] if cb in spans else duration
+        t1 = spans[cb][2] if cb in spans else duration
         out.append((q.get("id"), t0, t1))
     return out
 
@@ -536,6 +536,11 @@ def check_timing(film, story, tl, fmt=None):
         f0 = spans[wb][0] / dur
         if not WOW_START[0] <= f0 <= WOW_START[1]:
             errs.append(f"the wow beat {wb} starts at {spans[wb][0]:.1f} s ({f0:.0%}); the turn belongs at 35 to 65%")
+    from . import preset
+    win = preset()["duration_s"]
+    if not win["min"] <= dur <= win["max"]:
+        warns.append(f"runtime {dur:.1f} s is outside the {fmt['name']} window {win['min']} to {win['max']} s "
+                     "(the build fits it only within a small reach; trim or add words)")
     turns = sum(1 for v in lines if v.get("turn") in TURNS)
     need = max(1, math.floor(dur / TURN_EVERY_S))
     if turns < need:
@@ -546,13 +551,18 @@ def check_timing(film, story, tl, fmt=None):
 
 
 # ---------------------------------------------------------------- report
-def _review_flags(review):
-    """Hard flags from story_review.json (the cold viewer): a predicted wow fact, a title that answers the hook."""
+def _review_flags(review, story=None):
+    """Hard flags from story_review.json (the cold viewer): a predicted wow fact, a title that answers the hook, a
+    swipe before half the runtime. A package verdict on an older title (package.title_tested) no longer counts."""
     flags = []
     if not review:
         return ["cold read not run: story_review.json is missing (references/roles/cold_viewer.md)"]
     pkg = review.get("package") or {}
-    if pkg.get("title_answers_question") is True:
+    title = ((story or {}).get("package") or {}).get("title")
+    stale = bool(pkg.get("title_tested")) and title is not None and pkg["title_tested"] != title
+    if stale:
+        flags.append(f"cold viewer tested the title '{pkg['title_tested']}', not '{title}': rerun the package test")
+    elif pkg.get("title_answers_question") is True:
         flags.append("cold viewer: the title already answers the hook's question")
     pr = review.get("prediction") or {}
     if pr and pr.get("wow_predicted") is True:
@@ -571,7 +581,7 @@ def _review_flags(review):
     return flags
 
 
-def report(film, story, facts, tl, fmt=None, estimated=False, review=None):
+def report(film, story, facts, tl, fmt=None, estimated=False, review=None, extra=()):
     """-> (markdown, hard flags, warnings) for review/script_report.md."""
     fmt = _fmt(fmt)
     lines = voice_lines(film)
@@ -579,7 +589,7 @@ def report(film, story, facts, tl, fmt=None, estimated=False, review=None):
     e2, w2 = check_script_v3(film, story, facts, fmt)
     e3, w3 = check_timing(film, story, tl, fmt)
     e4, _ = check_angle(facts)
-    flags = e4 + e1 + e2 + e3 + _review_flags(review)
+    flags = list(extra) + e4 + e1 + e2 + e3 + _review_flags(review, story)
     warns = w1 + w2 + w3
     dur = float(tl["duration"])
     spans = beat_spans(story, dict(tl, _lines=lines))

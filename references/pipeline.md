@@ -12,10 +12,10 @@ topic -> facts.json (with angle) -> story.json -> cold read (package) -> script.
 |---|---|---|---|
 | research | `brief.json` | `facts.json` with `angle` | `story-check` shows angle ok |
 | angle and package | `facts.json`, `structures.json` | `story.json` | `story-check` exits 0 |
-| package cold read | title, frame 0 text, hooks (in the prompt) | `story_review.json` package part | ranking recorded in `run_notes.md` |
+| package cold read | `coldread/pass1_package.txt` from `cold-read` | `story_review.json` package part | ranking recorded in `run_notes.md` |
 | script | `story.json`, `facts.json` | `script.json` | `check` shows script and script v3 ok once scenes exist |
 | tighten | `script.json` | `script.json` | 10 to 15% fewer words, claims unchanged |
-| script cold reads | lines with captions and `show` (in the prompt) | `story_review.json` prediction and loop parts | wow fact not predicted |
+| script cold reads | `coldread/pass2/*.txt`, `coldread/pass3_loop.txt` | `story_review.json` prediction and loop parts | wow fact not predicted |
 | script report | all of the above | `review/script_report.md` | `script-report` exits 0 |
 | storyboard | `script.json`, `facts.json`, catalog | `film.json` scenes | `check` passes |
 | motion | `film.json`, `script.json` | camera, motion, timing | `build --draft` picture gates pass |
