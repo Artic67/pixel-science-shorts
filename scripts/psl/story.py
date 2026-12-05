@@ -551,37 +551,79 @@ def check_timing(film, story, tl, fmt=None):
 
 
 # ---------------------------------------------------------------- report
+# Weight of the cold viewer in script-report, set by the calibration against channel data
+# (docs/coldviewer_calibration.md, 2026-12-05, n = 12). Job H (hook, stay rate): test Spearman 0.92 on 4 films, but a
+# frame-0 subject size baseline did as well, so hook verdicts are warnings. Job B (drop location, swipe before half):
+# under 0.3 and below a constant guess, so body verdicts are advisory notes only.
+COLD_HOOK = "warning"
+COLD_BODY = "advisory"
+FEED_STAY_WARN = 40          # feed forecast stay_pct under this (cold viewer's own scale) is a warning
+FRAME0_SUBJECT_PX = 80       # frame-0 subject height (subject_visibility, scene 1) under this is a warning
+
+
 def _review_flags(review, story=None):
-    """Hard flags from story_review.json (the cold viewer): a predicted wow fact, a title that answers the hook, a
-    swipe before half the runtime. A package verdict on an older title (package.title_tested) no longer counts."""
-    flags = []
+    """story_review.json (the cold viewer) -> (hard flags, warnings, advisory notes).
+
+    Hard: missing passes, a stale package test, a predicted wow fact (process checks, not calibrated predictions).
+    Warning (Job H): the title answers the hook's question, the feed forecast says the hook fails or the stay rate is low.
+    Advisory (Job B): the second the viewer would swipe, the predicted biggest drop."""
+    flags, warns, notes = [], [], []
     if not review:
-        return ["cold read not run: story_review.json is missing (references/roles/cold_viewer.md)"]
+        return ["cold read not run: story_review.json is missing (references/roles/cold_viewer.md)"], [], []
     pkg = review.get("package") or {}
     title = ((story or {}).get("package") or {}).get("title")
     stale = bool(pkg.get("title_tested")) and title is not None and pkg["title_tested"] != title
     if stale:
         flags.append(f"cold viewer tested the title '{pkg['title_tested']}', not '{title}': rerun the package test")
     elif pkg.get("title_answers_question") is True:
-        flags.append("cold viewer: the title already answers the hook's question")
+        warns.append("cold viewer: the title already answers the hook's question")
     pr = review.get("prediction") or {}
     if pr and pr.get("wow_predicted") is True:
         flags.append("cold viewer predicted the wow fact: the surprise fails")
+    feed = review.get("feed") or {}
+    if feed:
+        if feed.get("hook_ok") is False:
+            warns.append(f"cold viewer feed forecast: the hook would not stop the thumb ({feed.get('stay_reason', '')})")
+        try:
+            if float(feed.get("stay_pct")) < FEED_STAY_WARN:
+                warns.append(f"cold viewer feed forecast: stay {float(feed['stay_pct']):.0f} (warning under "
+                             f"{FEED_STAY_WARN}): {feed.get('stay_reason', '')}")
+        except (TypeError, ValueError):
+            pass
+        drop = feed.get("biggest_drop") or {}
+        if drop.get("second") is not None:
+            notes.append(f"cold viewer expects the biggest drop at {drop['second']} s ({drop.get('line_id', '')}): "
+                         f"{drop.get('reason', '')}")
     lp = review.get("loop") or {}
     if lp and lp.get("swipe_at") is not None and lp.get("swipe_at") != "none":
         try:
             if float(lp["swipe_at"]) < 0.5 * float(review.get("runtime_s", 1e9)):
-                flags.append(f"cold viewer would swipe at {lp['swipe_at']} s: {lp.get('swipe_reason', '')}")
+                notes.append(f"cold viewer would swipe at {lp['swipe_at']} s: {lp.get('swipe_reason', '')}")
         except (TypeError, ValueError):
             pass
     if not pr:
         flags.append("cold read: prediction test missing")
     if not lp:
         flags.append("cold read: loop and mute test missing")
-    return flags
+    if not feed:
+        flags.append("cold read: feed forecast missing (pass 4)")
+    return flags, warns, notes
 
 
-def report(film, story, facts, tl, fmt=None, estimated=False, review=None, extra=()):
+def frame0_subject_warning(qc):
+    """qc_report.json (after build --draft or build) -> a warning when the scene-1 subject is small, else None.
+    Frame-0 subject size was the one simple feature that tracked the stay rate on both calibration sets."""
+    import json
+    import re
+    det = (((qc or {}).get("gates") or {}).get("subject_visibility") or {}).get("detail", "")
+    m = re.search(r"\('s1[a-z]?', [\d.]+, (\d+),", det if isinstance(det, str) else json.dumps(det))
+    if m and int(m.group(1)) < FRAME0_SUBJECT_PX:
+        return (f"frame-0 subject is {m.group(1)} px tall (warning under {FRAME0_SUBJECT_PX}): small frame-0 subjects "
+                "went with low stay rates in the channel calibration; show the object larger in scene 1")
+    return None
+
+
+def report(film, story, facts, tl, fmt=None, estimated=False, review=None, extra=(), extra_warns=()):
     """-> (markdown, hard flags, warnings) for review/script_report.md."""
     fmt = _fmt(fmt)
     lines = voice_lines(film)
@@ -589,8 +631,9 @@ def report(film, story, facts, tl, fmt=None, estimated=False, review=None, extra
     e2, w2 = check_script_v3(film, story, facts, fmt)
     e3, w3 = check_timing(film, story, tl, fmt)
     e4, _ = check_angle(facts)
-    flags = list(extra) + e4 + e1 + e2 + e3 + _review_flags(review, story)
-    warns = w1 + w2 + w3
+    rf, rw, notes = _review_flags(review, story)
+    flags = list(extra) + e4 + e1 + e2 + e3 + rf
+    warns = w1 + w2 + w3 + rw + list(extra_warns)
     dur = float(tl["duration"])
     spans = beat_spans(story, dict(tl, _lines=lines))
     ivals = open_intervals(story, spans, dur)
@@ -620,4 +663,5 @@ def report(film, story, facts, tl, fmt=None, estimated=False, review=None, extra
                    f"{cell(nums)} | {', '.join(openq)} | {cell(v.get('show', ''))} |")
     out += ["", "## Hard flags", ""] + ([f"- {f}" for f in flags] or ["- none"])
     out += ["", "## Warnings", ""] + ([f"- {w}" for w in warns] or ["- none"])
+    out += ["", "## Cold viewer, advisory (not calibrated to predict the body)", ""] + ([f"- {n}" for n in notes] or ["- none"])
     return "\n".join(out) + "\n", flags, warns

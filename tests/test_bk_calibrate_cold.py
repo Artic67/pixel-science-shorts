@@ -103,3 +103,25 @@ def test_packets_split_and_score_on_fake_data(tmp_path):
     m = res["modes"]["A"]["metrics"]
     assert res["modes"]["A"]["runs"] == 2 and m["H_spearman"]["mean"] == pytest.approx(1.0)
     assert m["H_pairwise"]["mean"] == 1.0 and m["B_drop_hit"]["mean"] == 1.0
+
+
+def test_review_flags_follow_the_calibration_weights():
+    from psl import story as S
+    review = {"runtime_s": 50, "package": {"title_answers_question": True},
+              "prediction": {"wow_predicted": False}, "loop": {"swipe_at": 12, "swipe_reason": "slow"},
+              "feed": {"stay_pct": 30, "hook_ok": False, "stay_reason": "tiny subject",
+                       "biggest_drop": {"second": 6, "line_id": "v2", "reason": "setup"}}}
+    flags, warns, notes = S._review_flags(review)
+    assert flags == []                                       # hook verdicts are warnings, body verdicts advisory
+    assert any("answers the hook" in w for w in warns) and any("stay 30" in w for w in warns)
+    assert any("swipe at 12" in n for n in notes) and any("biggest drop at 6" in n for n in notes)
+    flags, _, _ = S._review_flags(dict(review, prediction={"wow_predicted": True}, feed={}))
+    assert any("wow fact" in f for f in flags) and any("feed forecast missing" in f for f in flags)
+
+
+def test_frame0_subject_warning():
+    from psl import story as S
+    qc = lambda px: {"gates": {"subject_visibility": {"detail": f"per scene (id, visible share, size px, separation): "
+                                                                f"[('s1', 1.0, {px}, 20.0), ('s2', 1.0, 150, 30.0)]"}}}
+    assert S.frame0_subject_warning(qc(40)) and "40 px" in S.frame0_subject_warning(qc(40))
+    assert S.frame0_subject_warning(qc(200)) is None and S.frame0_subject_warning({}) is None

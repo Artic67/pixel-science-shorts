@@ -80,7 +80,7 @@ reports them).
 | 1.6 | Package cold read | cold viewer subagent, fresh | title, frame 0 text, hooks (in its prompt), `roles/cold_viewer.md` | `story_review.json` (package) | ranking in `run_notes.md` |
 | 2 | Script | writer subagent | `story.json`, `facts.json`, `roles/writer.md` | `script.json` | `psci.py check` (script parts, after stage 3) |
 | 2.5 | Tighten | writer, second pass | `script.json` | `script.json` | 10 to 15% fewer words, claims unchanged |
-| 2.6 | Script cold reads | cold viewer subagents, fresh each | lines with captions and `show` (in the prompt) | `story_review.json` (prediction, loop) | wow fact not predicted |
+| 2.6 | Script cold reads | cold viewer subagents, fresh each | lines with captions and `show` (in the prompt) | `story_review.json` (prediction, loop, feed) | wow fact not predicted |
 | 2.7 | Retention report | you | nothing | `review/script_report.md` | `psci.py script-report` exits 0 |
 | 3 | Storyboard | art director subagent | `script.json`, `facts.json`, `psci.py catalog`, `roles/art_director.md` | `film.json` scenes | `psci.py check` |
 | 4 | Motion | animator subagent | `film.json`, `roles/animator.md` | `film.json` camera, motion, annotation timing | `psci.py check`, then `psci.py build --draft` |
@@ -88,6 +88,7 @@ reports them).
 | 6 | Build | you | nothing | `build/film.mp4`, `review/` | `psci.py build` exits 0 |
 | 7 | Review | reviewer subagent, fresh each time | `review/` only, `roles/reviewer.md`, `references/style_bible.md` | `review/checklist.json`, `review/viewer.json` | `psci.py scores` |
 | 8 | Deliver | you | `review/qc_report.md` | `out/` | `psci.py deliver` exits 0 |
+| 9 | Analytics (kit session) | Oleg, then you | YouTube Studio export after each upload | `video-analytics/` (outside the kit) | `scripts/bk_calibrate_cold.py score` reruns the calibration |
 
 Stage notes:
 
@@ -101,8 +102,11 @@ Stage notes:
   its prompt only what a viewer would see (the title, a text description of frame 0, the lines with captions and
   `show`, revealed in order); `psci.py cold-read <film>` writes exactly that into `coldread/`, one file per beat for
   the prediction test. Spawn a new one for each pass. A failed pass goes back to the story editor (package) or
-  the writer (script) with the evidence; at most 2 rounds. `script-report` lists the hard flags (every story check plus
-  the cold-viewer results); it must exit 0 before stage 3.
+  the writer (script) with the evidence; at most 2 rounds. `script-report` lists the hard flags (every story check, a
+  predicted wow fact, missing passes); it must exit 0 before stage 3. Pass 4 (feed forecast) reads `pass3_loop.txt`.
+  The calibration against channel data (`docs/coldviewer_calibration.md`) set the cold viewer's weight: its hook
+  verdicts (title answers the hook, a weak feed forecast) are warnings, its body verdicts (swipe second, drop second)
+  are advisory notes. After `build --draft`, run `script-report` again: it warns when the frame-0 subject is small.
 - **Subagent prompts** are short: the film folder path, the role file path, the files to read, the file to
   write, and the check command to run before returning. Role files live in `KIT/references/roles/`.
 - **Stage 4 draft.** `build --draft` is silent and uses estimated timing. It catches picture gates early
@@ -128,6 +132,9 @@ Stage notes:
   Only when the user rules out reviewer subagents: `deliver --manual-review "what they checked" --reviewer NAME`
   replaces the fresh reviewer pass (gates must still pass), logs note, date and reviewer in `run_notes.md` and
   prints a warning. Without the flag nothing changes.
+- **Stage 9 (kit session).** After each upload Oleg exports the same Studio data (channel stats and retention
+  curves) into `video-analytics/` beside the kit. Rerun `bk_calibrate_cold.py packets`, `features`, the predictions for
+  the new films and `score` (commands in `docs/coldviewer_calibration.md`), and compare `forecasts.json` with Studio.
 
 ## /revise "<plain-language notes>"
 

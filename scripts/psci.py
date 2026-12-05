@@ -340,8 +340,10 @@ def cmd_script_report(a):
     rp = d / "story_review.json"
     review = read_json(rp) if rp.exists() else None
     base, _ = checks.check_script(dict(film, ending=film.get("ending") or "hold"), facts)
+    qp = d / "review" / "qc_report.json"
+    w0 = S.frame0_subject_warning(read_json(qp)) if qp.exists() else None
     md, flags, warns = S.report(film, story, facts, tl, estimated=reg is None, review=review,
-                                extra=[f"script: {e}" for e in base])
+                                extra=[f"script: {e}" for e in base], extra_warns=[w0] if w0 else [])
     (d / "review").mkdir(exist_ok=True)
     (d / "review" / "script_report.md").write_text(md, encoding="utf-8")
     say(f"script report: {len(flags)} hard flag(s), {len(warns)} warning(s) -> {d / 'review' / 'script_report.md'}")
