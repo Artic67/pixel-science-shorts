@@ -61,6 +61,27 @@ Length test: make two films on comparable topics, one `standard` and one `tight`
 
 ## PART 2. EVIDENCE
 
+### 2.0 Studio export of 2026-12-04 (13 films, newest reading)
+
+Oleg exported YouTube Studio data for every film made with this kit: 12 usable for the stay rate (viewed vs swiped
+away), 11 with a retention curve. Aggregates only; the rows stay outside the repository. Calibration of the cold viewer
+against this data: `docs/coldviewer_calibration.md`.
+
+- **The stay rate decides reach.** Spearman of stay rate against engaged views 0.85 (p 0.0005), against views 0.74.
+  Body retention barely tracks reach: retention at 10 s, average percent viewed and retention at half the runtime give
+  0.20 to 0.37, none significant.
+- **Hook and body are separate skills.** all-metals-magnetic has the best stay rate and a body that falls fast;
+  taipei101-damper has a middling stay rate and the best body. Stay rate against retention at 10 s: 0.39.
+- **The first seconds hold the steepest loss.** Every curve falls fastest in the first 10 s (5 to 20% of runtime);
+  snowflake-growth collapses there. A guess of the biggest drop at 15% of runtime hits every curve.
+- **One burst, then flat.** Every film gets its views in the first day and then stops growing. The first-day test
+  audience decides the outcome, so the package has to work on day one.
+- **Frame 0 subject size predicts the stay rate** and is the only simple feature that held on both the 8 tune films
+  (leave-one-out Spearman 0.79) and the 4 test films (0.80). Title length scored high on the tune films and fell apart
+  on the test films; hook words, number count, motion energy and shot changes were weak or flipped sign.
+- The two older findings that shot variety and a settling final picture track reach (2.3) came from 4 films and
+  views; on 12 films the stay rate explains reach and shot changes do not hold up as a predictor.
+
 ### 2.1 Channel table
 
 Engaged views are views that continue past the first seconds; since the 2026 redefinition a view counts from the first frame ([YouTube blog](https://blog.youtube/inside-youtube/engaged-views-youtube-explained/)). Engaged/views is therefore a stay-rate proxy. Studio also shows "how viewers engaged", the share who stayed past the initial seconds ([Studio help](https://support.google.com/youtube/answer/12220281?hl=en)).

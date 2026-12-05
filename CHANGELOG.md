@@ -1,5 +1,17 @@
 # Changelog
 
+## cold-viewer-v2 (2026-12-05)
+
+The cold viewer was measured against YouTube Studio data for 12 films (`docs/coldviewer_calibration.md`).
+
+- New `scripts/bk_calibrate_cold.py`: blind packets, a locked tune and test split, headless cold-viewer runs in two
+  modes, listwise ranking, simple-feature baselines and scores. Channel rows stay outside the repository.
+- `references/roles/cold_viewer.md` is now a feed scroller with a hook rubric and a body test (v4), plus pass 4, the
+  feed forecast. On the 4 held-out films its stay-rate ranking reached Spearman 0.92; the old role reached -0.57.
+- `script-report`: cold-viewer hook verdicts are warnings, body verdicts are advisory notes, and a small frame-0
+  subject is a warning, because a frame-0 subject size baseline predicted the stay rate as well as the cold viewer.
+- `SKILL.md` gains stage 9 (analytics) and `SHORTS_VIRALITY_RECOMMENDATIONS.md` gains the 2026-12-04 channel readings.
+
 ## scenario-v2 (2026-12-04)
 
 The kit now plans a film as a story before it writes a script. New films get `kit_version` 3; older films keep their
