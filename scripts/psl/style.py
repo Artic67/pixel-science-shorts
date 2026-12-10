@@ -133,7 +133,7 @@ def chip_plane(sc, fn, name="chips"):
 
 
 # ====================================================================== tokens (house style, section 0)
-LIB_VERSION = "1.0.0"          # printed in every delivery log; bump in a consolidation session
+LIB_VERSION = "1.1.0"          # printed in every delivery log; bump in a consolidation session
 
 W, H = 270, 480                # logical frame (home view); output is SCALE x larger with nearest neighbour
 SCALE = 4                      # 270 x 480 -> 1080 x 1920

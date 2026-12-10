@@ -14,6 +14,8 @@ A failing gate makes `psci.py build` exit 1. Numbers for each run are in `review
 | story (v3) | no `story.json`; package short of 5 hooks of 3 types or 3 last lines; title over 40 characters or without the object in its first 35; beats out of the structure's order or outside its windows (tolerance 5% of runtime); a question closed before it opens, a side question never closed, the main question not closed by the payoff beat; wow beat not at 35 to 65% or without `angle.wow_fact`; payoff beat planned before 60%; question count outside the format | story editor |
 | script v3 | a line without `beat` or `show`; lines out of beat order; a number without `fact` and `means` or outside its fact's display; more headline numbers than the format allows (6 standard, 4 tight); two procedure lines in a row in one beat; hook over 12 words or without the object in its first 8 words; more than one line after the payoff, or one over 8 words; a voiced beat without a line | writer |
 | story timing (v3) | on the voice timing (estimated in `check`, measured in `build` as `script_beats`): hook starts after 1 s; a beat starts outside its window by more than 10% of runtime; payoff beat outside 60 to 85%; wow beat outside 35 to 65%; fewer turn lines than one per 12 s; one composition over 6 s in a row | writer, story editor, art director |
+| spelling | a caption, label, chip or line text uses a UK form (METRE / KILOMETRE / LITRE / COLOUR / GREY / ALUMINIUM / CENTRE / TYRE, plurals too; `checks.UK_US`); the spoken `say` text is left alone | writer, art director |
+| exaggeration | a scene's `compare` pair is drawn with a size gap more than 2 times the facts' gap (either way) without an `exaggeration` declaration, or in the reverse order | art director |
 | story warnings (v3) | curiosity debt (no open question for more than 8 s, the last 3 s excluded); a `show` that repeats the previous line; a ratio over 50 on a log axis; line 1 or the last line differs from the package | story editor, writer, art director |
 
 ## Picture
@@ -40,7 +42,8 @@ A failing gate makes `psci.py build` exit 1. Numbers for each run are in `review
 | caption_safe | under every caption: edge share and luma spread of the clean picture; subject box out of the caption rows. The camera enforces both | 0.16, 26, none | archetype code, animator |
 | label_layout | label boxes against subject parts, other labels, caption zone, frame edge. Labels are placed by the label placer | none | engine |
 | label_reveal | every frame of a label's word-by-word reveal shows whole words (no '0.09 C'); labels enter the text log only once fully drawn | none | engine |
-| scale_honesty | declared object sizes share one px-per-metre in their plane; every length in a caption or label equals a declared size | 5% | art director |
+| scale_honesty | declared object sizes share one px-per-metre in their plane; every length in a caption or label equals a declared size; a `compare` pair is drawn within 2 times the facts' gap or declared as exaggerated (`psl/honesty.py`) | 5%, 2x | art director |
+| exaggeration_chip | a scene that declares `exaggeration` shows its chip text (annotation / archetype text / caption) on every frame of its window after a 0.25 s reveal | whole window | art director |
 | scale_measure | every size an archetype measures from its painted pixels (`sc.size(..., drawn=)`) is within 10% (or 1 px) of its labelled size, and main-plane sizes follow the scene ruler | 10% | archetype / art director |
 | parallax | every exterior scene (terrain_diorama, human_scale) has 5 or more moving layers at distinct depths and a camera drift of 4 px or more | 5 layers, 4 px | animator (camera) / archetype |
 | light_plan | each scene states a key light, a rim or backlight and a practical light | all | archetype code |
@@ -75,15 +78,21 @@ A failing gate makes `psci.py build` exit 1. Numbers for each run are in `review
 
 ## Review (checked by `psci.py scores` and `psci.py deliver`)
 
-`psci.py deliver` refuses unless every gate passes and both reviews are green. `psci.py deliver --best-effort` writes the same files anyway, adds `out/DEFECTS.md` (failed gates, low-scoring scenes, viewer defects and confusions), prints BEST-EFFORT and exits 0.
+`psci.py deliver` refuses unless every gate passes and the merged review is green. `psci.py deliver --best-effort` writes the same files anyway, adds `out/DEFECTS.md`, prints BEST-EFFORT and exits 0. `deliver --accept-open "item, item" --accepted-by NAME` delivers after the fix loop when every meaning item is yes and the viewer passes; the owner accepts every open craft item by name (logged in `run_notes.md` and `out/delivery_log.md`).
 
-| Gate | Passes when |
-|---|---|
-| style scores | every scene averages 4 or more over 7 axes with none under 3, for the current pack |
-| independent viewer | verdict pass for the current pack, and the orchestrator set `claim_match` true |
-| annotation crops | `review/crops/` holds a 100% crop of every annotation for the reviewer |
+| Check | Passes when | Owner of a fail |
+|---|---|---|
+| reviewer-check | `psci.py reviewer-check` (run by a full `build`, cached 6 h after a success): claude found (native exe before the npm shim), signed in, credits for the model, a file written by the session comes back | the owner (sign in, or set `PSCI_REVIEWER_MODEL`) |
+| meaning audit | `claim_direction` / `caption_picture_agreement` / `scale_qualified` are yes in the latest review of the current pack; one no fails | art director, animator, writer |
+| craft checklist | every craft item is yes or n/a on every scene at its current render hash (carried over or re-reviewed; a flip vote settles a flip); no scene pending | art director (look), animator (motion) |
+| fix loop | at most 2 fix rounds after the first review; a round that does not lower the no count on the changed scenes ends the loop | orchestrator |
+| independent viewer | verdict pass for the current pack, and the orchestrator set `claim_match` true | orchestrator |
+| annotation crops | `review/crops/` holds a 100% crop of every annotation for the reviewer | kit |
 
-A review file quotes the pack id. After any rebuild the id changes and old reviews stop counting.
+A review file quotes the pack id; `pack.json` also lists a render hash per scene. `review/checklist_log.json`
+(version 2) keeps every answer per item and per scene with its pack and round, and its kind (full / scoped / vote); `scores`
+prints the flips per item. A headless session that writes nothing is reported with its exit code, its last output
+lines and a diagnosis (auth / credits / timeout / malformed / crash / permissions).
 
 ## Past defects and the gate that catches each
 
@@ -100,7 +109,7 @@ A review file quotes the pack id. After any rebuild the id changes and old revie
 | Dither stipple over the whole frame | `dither_placement` |
 | Caption on a subject, cloud or busy wall | `caption_safe`, camera calm-zone rule |
 | Label on a building or on the subject | `label_layout`, label placer |
-| "1 metre" caption over a hall-height pendulum | `scale_honesty` |
+| "1 METER" caption over a hall-height pendulum | `scale_honesty` |
 | Flat scene without a convincing light | `light_plan`, baked light pools in `psl/craft.py` |
 | Text jitter | `text_layout`, `tabular_numerals` |
 | Doubled voice, beeps, hum | the four audio detectors |

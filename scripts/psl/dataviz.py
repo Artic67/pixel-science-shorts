@@ -249,7 +249,7 @@ def split_ab(cv, left, right, t, labels=("A", "B"), divider="grey4", scale=None,
         base[..., 3] = np.maximum(base[..., 3], a[..., 3])
         cv.set(base)
     cv.rect(SPLIT_X, -cv.oy, 1, H + 2 * cv.oy, divider)
-    for lab, cx in ((labels[0], SPLIT_X // 2), (labels[1], SPLIT_X + SPLIT_X // 2)):
+    for lab, cx in (() if labels is None else ((labels[0], SPLIT_X // 2), (labels[1], SPLIT_X + SPLIT_X // 2))):
         x0, y0, x1, y1 = text_box(cv, lab, 0, 0)
         boxed(cv, lab, cx - (x1 - x0) // 2, label_y)
     if scale is not None:

@@ -32,6 +32,8 @@ from pathlib import Path
 
 KIT = Path(__file__).resolve().parents[1]
 ROOT = KIT.parent
+if str(KIT / "scripts") not in sys.path:
+    sys.path.insert(0, str(KIT / "scripts"))
 GAMING = "gaming"
 WPS = 2.7                      # words per second when a film has no timeline
 DIFF_PAIR = 3.0                # pairwise accuracy: real stay rates must differ by this many points
@@ -258,7 +260,8 @@ def write_media(video, pdir, runtime):
 # ---------------------------------------------------------------- headless sessions
 def claude(prompt, files=(), tools="", model="opus", timeout=600):
     """Run a fresh headless session in an empty temp folder holding copies of `files`. -> (text, usage dict)."""
-    exe = shutil.which("claude")
+    from psl import headless                          # native claude.exe over the npm .cmd shim (newline-safe)
+    exe = headless.find_claude()
     if exe is None:
         raise RuntimeError("the claude CLI is not on PATH")
     with tempfile.TemporaryDirectory(prefix="cold_") as td:
@@ -266,6 +269,7 @@ def claude(prompt, files=(), tools="", model="opus", timeout=600):
             shutil.copy(f, Path(td) / Path(f).name)
         prompt = prompt.replace("{TMP}", td.replace("\\", "/"))
         cmd = [exe, "-p", "--model", model, "--tools", tools, "--no-session-persistence", "--output-format", "json",
+               "--strict-mcp-config", "--disable-slash-commands",
                "--system-prompt", "You are a test subject in a media study. Follow the task exactly."]
         if tools:
             cmd += ["--allowedTools", tools, "--add-dir", td]

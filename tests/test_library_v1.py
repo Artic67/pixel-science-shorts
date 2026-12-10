@@ -189,8 +189,8 @@ def test_reviewer_unavailable(monkeypatch, tmp_path):
     from psl import reviewer
     (tmp_path / "review").mkdir()
     (tmp_path / "review" / "pack.json").write_text(json.dumps({"pack": "p1"}), encoding="utf-8")
-    monkeypatch.setattr(reviewer.shutil, "which", lambda name: None)
-    ran, note = reviewer.run(tmp_path)
+    monkeypatch.setattr(reviewer.headless, "find_claude", lambda which=None: None)
+    ran, note, _ = reviewer.run(tmp_path)
     assert not ran and "unavailable" in note
     assert reviewer.stale(tmp_path)
 

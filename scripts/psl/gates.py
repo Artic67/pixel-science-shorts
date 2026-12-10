@@ -727,7 +727,7 @@ def reveal_problems(texts, reveal=None, fps=24):
         words = text.split()
         for k in range(int(2.0 * fps)):
             shown = reveal(text, k / fps)
-            if shown and shown != text and shown.split()[-1] not in words:
+            if shown.strip() and shown != text and shown.split()[-1] not in words:
                 bad.append((text, shown, round(k / fps, 3)))
                 break
     return bad
@@ -807,8 +807,37 @@ def g_scale(c):
         rep = LG.scale_report(m.get("sizes", []), texts)
         n += len(m.get("sizes", []))
         problems += [f"{s['id']}: {p}" for p in rep["problems"]]
-    return _ok(not problems, f"{n} declared sizes consistent; every length on screen matches a declared size within 5%" if not problems
+    from . import honesty                        # kit 3.1: compared sizes against the facts' ratio
+    facts = _facts_by_id(c)
+    for s in c.film["scenes"]:
+        p_, _ = honesty.scale_problems(s, facts, c.scenes[s["id"]][1])
+        problems += p_
+    return _ok(not problems, f"{n} declared sizes consistent; every length on screen matches a declared size within 5%; "
+               "compared sizes within 2x of the facts' ratio or declared as exaggerated" if not problems
                else "; ".join(problems[:5]), count=len(problems))
+
+
+def _facts_by_id(c):
+    import json
+    p = c.dir / "facts.json"
+    if not p.exists():
+        return {}
+    return {f["id"]: f for f in json.loads(p.read_text(encoding="utf-8")).get("facts", [])}
+
+
+def g_exaggeration(c):
+    """Exaggeration chip (kit 3.1): a scene that declares "exaggeration" shows its chip text whenever the exaggerated
+    object is visible (psl.honesty.chip_problems)."""
+    from . import honesty
+    problems, n = [], 0
+    for s in c.film["scenes"]:
+        if not s.get("exaggeration"):
+            continue
+        n += 1
+        ts = next(x for x in c.tl["scenes"] if x["id"] == s["id"])
+        problems += honesty.chip_problems(s, c.scenes[s["id"]][1], ts, c.tl["captions"], c.fps)
+    return _ok(not problems, (f"{n} exaggerated scene(s), chip on screen throughout" if n else "no scene declares an exaggeration")
+               if not problems else "; ".join(problems[:5]), count=len(problems))
 
 
 def scale_measure_problems(sizes, ruler_ppm=None, tol=0.10):
@@ -1072,7 +1101,7 @@ def run_all(film, tl, paths, film_dir, mp4, audio_report=None, log=print):
         "band_alpha": g_band_alpha(c), "luma": g_luma(c), "text_contrast": g_text_contrast(c),
         "scene_load": g_scene_load(c), "subject_visibility": g_subject(c), "detail_density": g_detail(c),
         "dither_placement": g_dither(c), "caption_safe": g_caption_safe(c), "label_layout": g_label_layout(c), "label_reveal": g_label_reveal(c),
-        "scale_honesty": g_scale(c), "scale_measure": g_scale_measure(c), "parallax": g_parallax(c), "light_plan": g_light_plan(c), "depth_planes": g_depth_planes(c), "focal_light": g_focal_light(c),
+        "scale_honesty": g_scale(c), "exaggeration_chip": g_exaggeration(c), "scale_measure": g_scale_measure(c), "parallax": g_parallax(c), "light_plan": g_light_plan(c), "depth_planes": g_depth_planes(c), "focal_light": g_focal_light(c),
         "file": g_file(c, mp4, need_audio=audio_report is not None),
     }
     if audio_report is not None:

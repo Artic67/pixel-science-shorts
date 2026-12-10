@@ -108,6 +108,24 @@ SLOP = ["delve", "tapestry", "testament", "realm", "unlock", "unleash", "embark"
         "furthermore", "in conclusion", "it's worth noting", "needless to say", "at the end of the day", "elevate"]
 
 
+# UK forms the captions, labels and voice lines must not use (US spelling; wheel-speed mixed TIRES with KILOMETRE)
+UK_US = {"metre": "meter", "kilometre": "kilometer", "centimetre": "centimeter", "millimetre": "millimeter",
+         "litre": "liter", "colour": "color", "grey": "gray", "aluminium": "aluminum", "centre": "center",
+         "tyre": "tire", "fibre": "fiber", "metres": "meters", "kilometres": "kilometers", "centimetres": "centimeters",
+         "millimetres": "millimeters", "litres": "liters", "colours": "colors", "greys": "grays", "centres": "centers",
+         "tyres": "tires", "fibres": "fibers", "coloured": "colored", "centred": "centered"}
+
+
+def spelling_problems(text):
+    """UK spellings in on-screen or spoken text, any case: -> ["UK spelling 'METRE': write 'METER'"]."""
+    out = []
+    for w in re.findall(r"[A-Za-z]+", text.replace("*", "")):
+        us = UK_US.get(w.lower())
+        if us:
+            out.append(f"UK spelling '{w}': write '{us.upper() if w.isupper() else us}'")
+    return out
+
+
 def prose_problems(text):
     """Rules for the script and every doc: no em dashes, no tricolons, no 'not X but Y', no slop vocabulary."""
     out = []
@@ -147,13 +165,24 @@ def check_script(film, facts_doc=None):
             errs.append(f"{v['id']}: {n} words in one line (limit {p['max_words_per_line']}); split it")
         for prob in prose_problems(v["text"]):
             errs.append(f"{v['id']}: {prob}")
+        for prob in spelling_problems(v["text"]):
+            errs.append(f"{v['id']}: {prob}")
         for c in v.get("captions") or ([{"text": v["caption"]}] if v.get("caption") else []):
             for prob in prose_problems(c["text"].replace("*", "")):
+                errs.append(f"{v['id']} caption: {prob}")
+            for prob in spelling_problems(c["text"]):
                 errs.append(f"{v['id']} caption: {prob}")
             if not any(hi for _, hi in parse(c["text"])):
                 errs.append(f"{v['id']} caption '{c['text']}': mark the key word or number with *asterisks*")
             if re.search(r"_|\?{2,}|\[\s*\]|\bX{2,}\b|#{2,}", c["text"].replace("*", "")):
                 errs.append(f"{v['id']} caption '{c['text']}': blank or placeholder in the text; write the real words and numbers")
+    for s in film["scenes"]:                  # labels and chips the film spec writes
+        for n in s.get("annotations", []):
+            for prob in spelling_problems(" ".join(str(n.get(k, "")) for k in ("text", "fmt"))):
+                errs.append(f"scene {s['id']} annotation: {prob}")
+        if s.get("exaggeration"):
+            for prob in spelling_problems(str(s["exaggeration"].get("chip", ""))):
+                errs.append(f"scene {s['id']} exaggeration chip: {prob}")
     beats = film.get("beats", {}) if not v3 else {}
     ids = {v["id"] for _, v in lines}
     for key in (("open_loops", "surprise", "loop_back") if not v3 else ()):

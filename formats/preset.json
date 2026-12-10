@@ -46,5 +46,9 @@
   "moods": ["wonder", "night", "bright", "tense", "calm"]
  },
  "style_match": {"axes": ["palette", "dither", "lighting_glow", "depth_layers", "detail_density", "caption_layout", "annotation_style"],
-                 "pass_average": 4.0, "pass_min": 3, "max_iterations": 3}
+                 "pass_average": 4.0, "pass_min": 3, "max_iterations": 3},
+ "review": {"model": "opus", "max_fix_rounds": 2},
+ "budget": {"tokens": {"standard": 500000, "tight": 400000},
+            "shares": {"research": 0.14, "story": 0.08, "script": 0.08, "storyboard": 0.17, "motion": 0.15, "sound": 0.03,
+                       "review_fixes": 0.35}}
 }

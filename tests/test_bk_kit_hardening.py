@@ -44,7 +44,7 @@ def _film_dir(tmp):
 
 def test_deliver_default_still_needs_reviews(psci, tmp_path, monkeypatch):
     d = _film_dir(tmp_path)
-    monkeypatch.setattr(psci, "review_state", lambda d: (False, ["checklist: missing"]))
+    monkeypatch.setattr(psci, "review_state", lambda d: (False, ["checklist: missing"], None))
     monkeypatch.setattr(psci, "sources_md", lambda film, facts: "")
     with pytest.raises(SystemExit) as e:
         psci.cmd_deliver(SimpleNamespace(film_dir=str(d), best_effort=False, manual_review=None, reviewer="user"))
@@ -54,7 +54,7 @@ def test_deliver_default_still_needs_reviews(psci, tmp_path, monkeypatch):
 
 def test_deliver_manual_review_logs_and_warns(psci, tmp_path, monkeypatch, capsys):
     d = _film_dir(tmp_path)
-    monkeypatch.setattr(psci, "review_state", lambda d: (False, ["checklist: missing"]))
+    monkeypatch.setattr(psci, "review_state", lambda d: (False, ["checklist: missing"], None))
     monkeypatch.setattr(psci, "sources_md", lambda film, facts: "")
     psci.cmd_deliver(SimpleNamespace(film_dir=str(d), best_effort=False, manual_review="watched the cut twice, mute and sound",
                                      reviewer="sirar"))
@@ -69,7 +69,7 @@ def test_deliver_manual_review_logs_and_warns(psci, tmp_path, monkeypatch, capsy
 def test_deliver_manual_review_needs_gates(psci, tmp_path, monkeypatch):
     d = _film_dir(tmp_path)
     (d / "build" / "gates.json").write_text(json.dumps({"ok": False, "failed": ["G39"], "pack": "x"}), encoding="utf-8")
-    monkeypatch.setattr(psci, "review_state", lambda d: (False, []))
+    monkeypatch.setattr(psci, "review_state", lambda d: (False, [], None))
     with pytest.raises(SystemExit) as e:
         psci.cmd_deliver(SimpleNamespace(film_dir=str(d), best_effort=False, manual_review="ok", reviewer="user"))
     assert "gates failed" in str(e.value)

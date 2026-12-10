@@ -38,7 +38,10 @@ def engine_hash(archetype=None):
         h = hashlib.sha1()
         for name in ("palette.py", "ease.py", "font.py", "canvas.py", "scene.py", "props.py", "sims.py", "craft.py", "render.py", "refkit.py"):
             h.update((ROOT / "scripts" / "psl" / name).read_bytes().replace(b"\r\n", b"\n"))
-        h.update((ROOT / "formats" / "preset.json").read_bytes().replace(b"\r\n", b"\n"))
+        pre = json.loads((ROOT / "formats" / "preset.json").read_text(encoding="utf-8"))
+        for k in ("review", "budget"):                 # settings that cannot change pixels stay out of the cache key
+            pre.pop(k, None)
+        h.update(json.dumps(pre, sort_keys=True).encode())
         for f in sorted((ROOT / "assets" / "fonts").glob("*.json")):
             h.update(f.read_bytes())
         _ENGINE_HASH = h.hexdigest()
@@ -48,6 +51,9 @@ def engine_hash(archetype=None):
     for f in sorted((ROOT / "archetypes").glob("*.py")):
         if f.stem == archetype or f.stem == "bk_" + archetype or f.stem == "__init__":
             h.update(f.read_bytes().replace(b"\r\n", b"\n"))
+    arch = sys.modules.get("archetypes")
+    if arch is not None and archetype in getattr(arch, "LOCAL", {}):   # a film-local archetype: its file and the helper code it uses
+        h.update(arch.local_key(archetype).encode())
     return h.hexdigest()
 
 
@@ -149,6 +155,10 @@ def render_scene(scene, film, fps=24):
 
 def _job(args):
     scene, film, path = args
+    if film.get("_film_dir"):                          # spawned workers register the film's local archetypes too
+        sys.path.insert(0, str(ROOT))
+        import archetypes
+        archetypes.load_local(film["_film_dir"])
     t0 = time.time()
     frames, meta = render_scene(scene, film)
     meta["render_s"] = round(time.time() - t0, 2)
@@ -170,6 +180,12 @@ def render_film(film, build_dir, workers=None, log=print):
         raise ValueError("kit options: " + "; ".join(errs))
     cache = Path(build_dir) / "cache"
     cache.mkdir(parents=True, exist_ok=True)
+    film_dir = Path(build_dir).resolve().parent
+    has_local = (film_dir / "local_archetypes").is_dir()
+    if has_local:
+        sys.path.insert(0, str(ROOT))
+        import archetypes
+        archetypes.load_local(film_dir)
     if any(s.get("match") for s in film["scenes"]):
         sys.path.insert(0, str(ROOT))
         from archetypes import build_scene
@@ -180,7 +196,8 @@ def render_film(film, build_dir, workers=None, log=print):
         p = cache / f"{s['id']}-{scene_key(s, film)}.npz"
         paths[s["id"]] = p
         if not p.exists():
-            jobs.append((s, {k: film.get(k) for k in ("seed", "grade", "palette_preset", "accent")}, p))
+            jobs.append((s, {**{k: film.get(k) for k in ("seed", "grade", "palette_preset", "accent")},
+                             **({"_film_dir": str(film_dir)} if has_local else {})}, p))
     rendered = [j[0]["id"] for j in jobs]
     if jobs:
         workers = workers or max(1, min(len(jobs), (os.cpu_count() or 2) - 1, 6))

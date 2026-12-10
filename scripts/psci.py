@@ -10,8 +10,12 @@
   psci.py tts <film_dir> [--engine openrouter|kokoro|auto]
   psci.py build <film_dir> [--draft]        check, voice, timeline, render changed scenes, audio, encode, gates, review pack
   psci.py diff <film_dir>                   scene-level changes since the last build (run before a revise build)
-  psci.py scores <film_dir>                 validate and log review/checklist.json and review/viewer.json
-  psci.py deliver <film_dir>                all gates and both reviews green: write out/film.mp4, sources.md, description.txt
+  psci.py review <film_dir> [--full|--dry-run]  stage 7 headless: changed scenes plus neighbours, meaning audit, flip votes
+  psci.py scores <film_dir>                 merge review/checklist.json into the log; state, flips per item, fix-loop status
+  psci.py reviewer-check                    can a headless reviewer start (PATH, sign-in, credits, file round trip)
+  psci.py budget <film_dir>                 tokens per stage against the budget; usage <film_dir> --stage S --tokens N records one
+  psci.py deliver <film_dir> [--accept-open "item, item" --accepted-by NAME]
+                                            all gates and both reviews green: write out/film.mp4, sources.md, description.txt
   psci.py deliver <film_dir> --best-effort  same files plus out/DEFECTS.md when gates or reviews are not green (exit 0)
   psci.py status <film_dir>
   psci.py tts-install                       install the free local voice (Kokoro, about 340 MB)
@@ -130,9 +134,11 @@ def cmd_new(a):
     if a.format not in fmts:
         sys.exit(f"--format must be one of {sorted(fmts)}")
     length = a.length if a.length is not None else round(sum(fmts[a.format]["duration_s"].values()) / 2)
+    from psl import budget as _budget
+    b_total, b_shares = _budget.defaults(a.format)
     write_json(d / "brief.json", {"topic": a.topic, "mood": a.mood, "length_s": length, "slug": a.slug, "format": a.format,
                                   "experiment": a.experiment, "created": time.strftime("%Y-%m-%d %H:%M:%S"),
-                                  "started_epoch": time.time()})
+                                  "started_epoch": time.time(), "budget_tokens": b_total, "budget_shares": b_shares})
     for name in ("facts.json", "script.json", "film.json", "story.json"):
         shutil.copy(ROOT / "templates" / name, d / name)
     from psl import read_json, style
@@ -188,6 +194,10 @@ def run_checks(film, facts, quiet=False, story=None):
         problems["plan (R21)"], _ = plan.check(film)
         if numbers.strict(film):
             problems["numbers (R19)"] = numbers.check(film, facts)
+        from psl import honesty                 # kit 3.1: compared sizes and their exaggeration declaration
+        fb = {f["id"]: f for f in (facts or {}).get("facts", [])}
+        problems["exaggeration"] = [p for sc_ in film["scenes"] for p in honesty.scale_problems(sc_, fb)[0]
+                                    if "needs drawn_px" not in p]
     if S.is_v3(film):                         # kit_version 3: angle, story.json and the v3 script fields
         problems["angle"], w = S.check_angle(facts)
         warnings += w
@@ -516,6 +526,11 @@ def cmd_build(a):
     for k in failed:
         say(f"  - {k}: {gates[k]['detail'][:400]}")
     say(f"output: {mp4}  ({usage['total_s']} s wall)   review pack: {d / 'review'}  pack {index['pack']}")
+    from psl import budget
+    say(budget.line(budget.report(d)))
+    if not a.draft and not failed and not getattr(a, "no_reviewer_check", False):
+        ok_chk, msg, _ = reviewer_check_cached()           # before the review stage: can a headless reviewer start?
+        say(msg)
     sys.exit(1 if failed else 0)
 
 
@@ -612,37 +627,75 @@ CHECKLIST = ("depth_layers", "light_direction", "rim_or_shadow", "palette_consis
              "proportion_scale", "label_legibility", "ambient_motion", "camera_cuts", "no_cheap_look", "nearest_reference_scale")
 
 
-def review_state(d):
-    """-> (ok, lines). Reads review/checklist.json (binary craft checklist, references/roles/reviewer.md) and
-    review/viewer.json against the current pack. Every item must be yes or n/a."""
-    from psl import read_json
+def _pack_scenes(pack):
+    """pack.json with per-scene hashes; a pack built before kit 3.1 counts as one scene keyed by the pack id."""
+    if not pack.get("scenes"):
+        pack = dict(pack, scenes=[{"id": "film", "t": 0.0, "dur": float(pack.get("duration") or 1e9), "hash": pack["pack"]}])
+    return pack
+
+
+def _load_log(d):
+    from psl import read_json, reviewlog
+    p = Path(d) / "review" / "checklist_log.json"
+    return reviewlog.new_log(read_json(p) if p.exists() else None)
+
+
+def _with_current(log, cl, pack, new_loop=False, tokens=0):
+    """Add review/checklist.json to the log unless an entry for this pack and content is there already. -> added?"""
+    from psl import reviewlog
+    kind = "scoped" if cl.get("scope") else "full"
+    for e in log["reviews"]:
+        if e["kind"] == kind and e["pack"] == cl.get("pack") and e.get("source") == _digest(cl):
+            return False
+    e = reviewlog.add(log, cl, pack, kind, tokens=tokens, new_loop=new_loop)
+    e["source"] = _digest(cl)
+    return True
+
+
+def _digest(doc):
+    import hashlib
+    return hashlib.sha1(json.dumps(doc, sort_keys=True).encode()).hexdigest()[:10]
+
+
+def review_state(d, log=None):
+    """-> (ok, lines, state). Merged review state (psl.reviewlog): the meaning audit of the latest review must be all
+    yes, every craft item yes or n/a over every scene at its current hash (carried over or voted), and viewer.json
+    must pass with claim_match true."""
+    from psl import read_json, reviewlog
     d = Path(d)
-    lines, ok = [], True
-    pack = read_json(d / "review" / "pack.json") if (d / "review" / "pack.json").exists() else None
-    if pack is None:
-        return False, ["no review pack: run build first"]
+    lines = []
+    if not (d / "review" / "pack.json").exists():
+        return False, ["no review pack: run build first"], None
+    pack = _pack_scenes(read_json(d / "review" / "pack.json"))
     cp = d / "review" / "checklist.json"
     if not cp.exists():
-        return False, ["review/checklist.json is missing (independent reviewer, references/roles/reviewer.md)"]
+        return False, ["review/checklist.json is missing (independent reviewer, references/roles/reviewer.md)"], None
     cl = read_json(cp)
-    if cl.get("pack") != pack["pack"]:
-        ok = False
+    log = log if log is not None else _load_log(d)
+    if cl.get("pack") == pack["pack"]:
+        _with_current(log, cl, pack)
+    else:
         lines.append(f"checklist is for pack {cl.get('pack')}, the current pack is {pack['pack']}: review again")
-    items = cl.get("items", {})
+    st = reviewlog.state(log, pack)
+    ok = reviewlog.green(st) and cl.get("pack") == pack["pack"]
+    for it in reviewlog.MEANING:
+        a = st["meaning"].get(it)
+        lines.append(f"meaning {it}: {a or 'missing'}" + ("" if a == "yes" else "  (one no fails the review)"))
     for it in CHECKLIST:
-        row = items.get(it)
-        if not row or row.get("answer") not in ("yes", "no", "n/a"):
-            ok = False
-            lines.append(f"{it}: answer missing")
-            continue
-        passed = row["answer"] != "no"
-        ok &= passed
-        lines.append(f"{it}: {row['answer']}" + ("" if passed else f"  ({row.get('evidence', '')[:160]})"))
-    n_no = sum(1 for it in CHECKLIST if (items.get(it) or {}).get("answer") == "no")
-    lines.append(f"checklist: {len(CHECKLIST) - n_no} of {len(CHECKLIST)} items yes or n/a; {len(cl.get('defects', []))} defects listed")
+        a = st["items"][it]
+        bad = [s for s, x in st["scenes"][it].items() if x not in reviewlog.PASS]
+        lines.append(f"{it}: {a}" + (f"  (scenes {', '.join(bad)})" if bad else "") + (f"  flips {st['flips'][it]}" if st["flips"].get(it) else ""))
+    n_ok = sum(1 for it in CHECKLIST if st["items"][it] in reviewlog.PASS)
+    lines.append(f"checklist: {n_ok} of {len(CHECKLIST)} craft items yes or n/a; meaning "
+                 f"{sum(1 for v in st['meaning'].values() if v == 'yes')} of {len(reviewlog.MEANING)} yes")
+    if st["votes_due"]:
+        lines.append("votes due (answers flipped on unchanged scenes): " + "; ".join(f"{it} on {', '.join(sc)}" for it, sc in st["votes_due"])
+                     + "  -> psci.py review <film> runs them")
+    if st["pending"]:
+        lines.append(f"scenes not reviewed at their current render: {', '.join(st['pending'])}  -> psci.py review <film>")
     vp = d / "review" / "viewer.json"
     if not vp.exists():
-        return False, lines + ["review/viewer.json is missing (independent viewer pass)"]
+        return False, lines + ["review/viewer.json is missing (independent viewer pass)"], st
     v = read_json(vp)
     if v.get("pack") != pack["pack"]:
         ok = False
@@ -655,25 +708,149 @@ def review_state(d):
         lines.append("viewer.claim_match is not true: the orchestrator compares understood_claim with facts.claim and sets it")
     else:
         lines.append("independent viewer: pass, the claim was understood on mute")
-    return ok, lines
+    return ok, lines, st
+
+
+def _save_log(d, log):
+    from psl import write_json
+    write_json(Path(d) / "review" / "checklist_log.json", log)
 
 
 def cmd_scores(a):
-    from psl import read_json, write_json
+    """Merge review/checklist.json into review/checklist_log.json and print the merged state, flips and loop status."""
+    from psl import read_json, reviewlog
     d = Path(a.film_dir)
-    ok, lines = review_state(d)
+    log = _load_log(d)
+    cp, pp = d / "review" / "checklist.json", d / "review" / "pack.json"
+    if cp.exists() and pp.exists():
+        cl, pack = read_json(cp), _pack_scenes(read_json(pp))
+        if cl.get("pack") == pack["pack"]:
+            _with_current(log, cl, pack, new_loop=getattr(a, "new_loop", False))
+            _save_log(d, log)
+    ok, lines, st = review_state(d, log)
     for ln in lines:
         say(ln)
-    sp = d / "review" / "checklist.json"
-    if sp.exists():
-        log_p = d / "review" / "checklist_log.json"
-        log = read_json(log_p) if log_p.exists() else {"iterations": []}
-        cur = read_json(sp)
-        if not log["iterations"] or log["iterations"][-1] != cur:
-            log["iterations"].append(cur)
-            write_json(log_p, log)
-        say(f"checklist rounds logged: {len(log['iterations'])}")
+    if st:
+        say("flips per item over the log: " + ", ".join(f"{k} {v}" for k, v in st["flips"].items() if v) if any(st["flips"].values())
+            else "flips per item over the log: none")
+        act, why = reviewlog.loop_status(log)
+        say(f"fix loop: {act} ({why})")
+    say(f"reviews logged: {len(log['reviews'])} (plus {len(log.get('legacy', []))} from before kit 3.1)")
     sys.exit(0 if ok else 1)
+
+
+def cmd_review(a):
+    """Stage 7 headless: scope against the log, build the scoped pack, run the reviewer, record, run flip votes."""
+    from psl import budget, pack as P, read_json, reviewer, reviewlog
+    d = Path(a.film_dir)
+    if not (d / "review" / "pack.json").exists():
+        sys.exit("no review pack: run build first")
+    rep = budget.report(d)
+    say(budget.line(rep))
+    if rep["level"] == "stop" and not a.dry_run:
+        sys.exit("REVIEW STOPPED: the token budget is spent; psci.py budget writes the open items to run_notes.md")
+    pack = _pack_scenes(read_json(d / "review" / "pack.json"))
+    log = _load_log(d)
+    order = [s["id"] for s in pack["scenes"]]
+    cur = {s["id"]: s["hash"] for s in pack["scenes"]}
+    sc = reviewlog.scope({} if a.full else reviewlog.reviewed_hashes(log), cur, order)
+    full = a.full or sc["review"] == order
+    say(f"scope: changed {sc['changed'] or 'nothing'}; review {sc['review'] or 'nothing'}; carried over {sc['carry'] or 'nothing'}"
+        + ("; full review" if full else "; scoped review plus the whole-film meaning audit"))
+    if not full and sc["review"]:
+        sub = P.scoped(d, sc["review"])
+        n = len(sub["sheets"]) + sum(len(sub[k]) for k in ("keyframes", "crops", "motion"))
+        say(f"scoped pack: review/scoped/ with {n} images ({len(sub['sheets'])} sheets, {len(sub['keyframes'])} keyframes, "
+            f"{len(sub['crops'])} crops, {len(sub['motion'])} motion strips); the full pack has "
+            f"{len(pack['sheets']) + sum(len(pack.get(k, [])) for k in ('keyframes', 'crops', 'motion'))}")
+    if a.dry_run:
+        say("dry run: prompt follows\n" + reviewer.prompt(d, None if full else sc["review"]))
+        return
+    if not sc["review"] and not reviewlog.state(log, pack)["votes_due"]:
+        say("nothing changed since the last review; no reviewer started")
+    elif sc["review"]:
+        ok, msg, _ = reviewer_check_cached()
+        if not ok:
+            sys.exit(msg)
+        ran, note, tok = reviewer.run(d, log=say, scope=None if full else sc["review"])
+        say(f"reviewer: {note}")
+        if not ran:
+            sys.exit(1)
+        cl = read_json(d / "review" / "checklist.json")
+        e = reviewlog.add(log, cl, pack, "full" if full else "scoped", sc=None if full else sc, tokens=tok, new_loop=a.new_loop)
+        e["source"] = _digest(cl)
+    for k, (item, scenes) in enumerate(reviewlog.state(log, pack)["votes_due"]):
+        doc, note, tok = reviewer.vote(d, [item], scenes, f"{pack['pack']}_{item}", log=say)
+        say(f"  {note}")
+        if doc:
+            reviewlog.add(log, doc, pack, "vote", tokens=tok)
+    _save_log(d, log)
+    ok, lines, st = review_state(d, log)
+    for ln in lines:
+        say(ln)
+    act, why = reviewlog.loop_status(log)
+    say(f"fix loop: {act} ({why})")
+    sys.exit(0 if ok else 1)
+
+
+CHECK_CACHE = Path.home() / ".pixelsci" / "reviewer_check.json"
+
+
+def reviewer_check_cached(max_age_s=6 * 3600, force=False):
+    """reviewer-check result, reused for 6 hours after a success (each check is a small headless call)."""
+    from psl import headless
+    if not force and CHECK_CACHE.exists():
+        try:
+            c = json.loads(CHECK_CACHE.read_text(encoding="utf-8"))
+            if c.get("ok") and time.time() - c["t"] < max_age_s and c.get("exe") == headless.find_claude() \
+                    and c.get("model") == headless.model_name():
+                return True, c["msg"] + " (cached)", c
+        except (json.JSONDecodeError, KeyError):
+            pass
+    ok, msg, res = headless.check()
+    if ok:
+        CHECK_CACHE.parent.mkdir(exist_ok=True)
+        CHECK_CACHE.write_text(json.dumps({"ok": True, "t": time.time(), "msg": msg, "exe": res["exe"], "model": headless.model_name()}),
+                               encoding="utf-8")
+    return ok, msg, res
+
+
+def cmd_reviewer_check(a):
+    ok, msg, res = reviewer_check_cached(force=True)
+    say(msg)
+    if ok:
+        say("the cold viewer (scripts/bk_calibrate_cold.py) starts sessions through the same launcher")
+    sys.exit(0 if ok else 1)
+
+
+def cmd_budget(a):
+    from psl import budget
+    d = Path(a.film_dir)
+    rep = budget.report(d)
+    say(f"{'stage':<14}{'spent':>10}{'share':>10}  calls  (estimated)")
+    for r in rep["rows"]:
+        flag = "  OVER" if r["share"] and r["spent"] > r["share"] else ""
+        say(f"{r['stage']:<14}{r['spent']:>10,}{r['share']:>10,}  {r['calls']:>5}  ({r['estimated']:,}){flag}")
+    rr = rep["renders"]
+    say(f"renders: {rr['builds']} builds, {rr['scene_renders']} scene renders, {rr['full_rerenders']} full re-renders of all {rr['scenes']} scenes")
+    say(budget.line(rep))
+    if rep["level"] == "stop":
+        ok, lines, st = review_state(d) if (d / "review" / "pack.json").exists() else (False, [], None)
+        open_items = [ln for ln in lines if ": no" in ln or ": flip" in ln or ": pending" in ln or ": missing" in ln]
+        rn = d / "run_notes.md"
+        mark = f"budget stop at {rep['spent']:,} tokens"
+        if rn.exists() and mark not in rn.read_text(encoding="utf-8"):
+            with open(rn, "a", encoding="utf-8") as fh:
+                fh.write(f"\n## Budget stop\n- {time.strftime('%Y-%m-%d %H:%M')}: {mark} of {rep['total']:,}. Open items:\n"
+                         + "".join(f"  - {x}\n" for x in (open_items or ["none recorded"])) + "- Report to the owner; no more fix rounds.\n")
+            say(f"open items written to {rn.name}")
+    sys.exit({"ok": 0, "meaning_only": 2, "stop": 3}[rep["level"]])
+
+
+def cmd_usage(a):
+    from psl import budget
+    row = budget.record(Path(a.film_dir), a.stage, a.tokens, who=a.who, estimate=a.estimate, note=a.note or "")
+    say(f"recorded {row['tokens']:,} tokens for {row['stage']}" + (" (estimate)" if row["estimate"] else ""))
 
 
 def sources_md(film, facts):
@@ -757,13 +934,36 @@ def cmd_deliver(a):
         if getattr(a, "no_reviewer", False):
             rev_note = "not run: --no-reviewer"
         else:
-            ran, rev_note = reviewer.run(d, log=say)
+            chk, msg = (True, "") if not (d / "review" / "pack.json").exists() else reviewer_check_cached()[:2]
+            if not chk and not best:
+                sys.exit(f"DELIVERY STOPPED: {msg}")
+            ran, rev_note, _ = reviewer.run(d, log=say) if chk else (False, msg, 0)
     elif manual is not None:
         rev_note = "not run: --manual-review (a person reviewed the pack)"
     say(f"reviewer: {rev_note}")
-    ok, lines = review_state(d)
+    ok, lines, st = review_state(d)
     for ln in lines:
         say(ln)
+    accepted = None
+    if getattr(a, "accept_open", None) and not ok and manual is None:
+        from psl import reviewlog
+        want = {x.strip() for x in a.accept_open.split(",") if x.strip()}
+        open_items = sorted(it for it, v in (st or {"items": {}})["items"].items() if v not in reviewlog.PASS)
+        if not st or not all(st["meaning"].get(it) == "yes" for it in reviewlog.MEANING):
+            sys.exit("DELIVERY STOPPED: --accept-open needs every meaning item yes")
+        if set(open_items) - want:
+            sys.exit(f"DELIVERY STOPPED: open craft items not accepted: {sorted(set(open_items) - want)}")
+        vp = d / "review" / "viewer.json"
+        v = read_json(vp) if vp.exists() else {}
+        if v.get("pack") != g.get("pack") or v.get("verdict") != "pass" or v.get("claim_match") is not True:
+            sys.exit("DELIVERY STOPPED: --accept-open needs a passing viewer.json with claim_match true")
+        import datetime
+        who = getattr(a, "accepted_by", None) or "owner"
+        accepted = f"{', '.join(open_items)} accepted by {who} on {datetime.datetime.now():%Y-%m-%d %H:%M}"
+        with open(d / "run_notes.md", "a", encoding="utf-8") as fh:
+            fh.write(f"\n## Open craft items accepted (deliver)\n- pack {g.get('pack')}: {accepted}\n")
+        say(f"open craft items accepted: {accepted}")
+        ok = True
     if manual is not None and not ok:
         note = " ".join(str(manual).split())
         if not note:
@@ -801,6 +1001,7 @@ def cmd_deliver(a):
     log = [f"# Delivery log", "", f"- date: {datetime.datetime.now():%Y-%m-%d %H:%M}", f"- library: v{_style.LIB_VERSION}",
            f"- pack: {g['pack']}", f"- gates: {'pass' if g['ok'] else 'FAIL ' + str(g['failed'])}",
            f"- independent reviewer: {rev_note}", f"- manual review: {manual if manual is not None else 'no'}",
+           f"- open craft items accepted: {accepted or 'none'}",
            f"- reviews green: {ok}", f"- best-effort: {not green}"]
     (out / "delivery_log.md").write_text("\n".join(log) + "\n", encoding="utf-8")
     say(f"library v{_style.LIB_VERSION}; delivery log: {out / 'delivery_log.md'}")
@@ -910,6 +1111,30 @@ def main():
             p.add_argument("--reviewer", default="user", help="who did the manual review (default: user)")
             p.add_argument("--no-reviewer", action="store_true",
                            help="do not start the headless independent reviewer (the delivery log says so)")
+            p.add_argument("--accept-open", metavar="ITEMS",
+                           help="the owner accepts these open craft items (comma list) after the fix loop; every meaning item must be yes")
+            p.add_argument("--accepted-by", default="owner", help="who accepted the open items (logged in run_notes.md)")
+        if name == "scores":
+            p.add_argument("--new-loop", action="store_true", help="this review starts a new fix loop (an owner-approved revise)")
+    p = sub.add_parser("review", help="stage 7 headless: scoped re-review of changed scenes, meaning audit, flip votes")
+    p.add_argument("film_dir")
+    p.add_argument("--full", action="store_true", help="review every scene (default: only changed scenes and neighbours)")
+    p.add_argument("--dry-run", action="store_true", help="show the scope, build the scoped pack and print the prompt; start nothing")
+    p.add_argument("--new-loop", action="store_true", help="this review starts a new fix loop (an owner-approved revise)")
+    p.set_defaults(fn=cmd_review)
+    p = sub.add_parser("reviewer-check", help="tiny headless call: claude on PATH, signed in, credits, a file written comes back")
+    p.set_defaults(fn=cmd_reviewer_check)
+    p = sub.add_parser("budget", help="tokens spent per stage against the film's budget (exit 2 at 80%%, 3 at 100%%)")
+    p.add_argument("film_dir")
+    p.set_defaults(fn=cmd_budget)
+    p = sub.add_parser("usage", help="record a subagent's token use under its stage in build/usage.json")
+    p.add_argument("film_dir")
+    p.add_argument("--stage", required=True, choices=("research", "story", "script", "storyboard", "motion", "sound", "review_fixes"))
+    p.add_argument("--tokens", type=int, required=True)
+    p.add_argument("--who", default="subagent")
+    p.add_argument("--estimate", action="store_true", help="the tool reported nothing; this is an estimate")
+    p.add_argument("--note", default="")
+    p.set_defaults(fn=cmd_usage)
     p = sub.add_parser("plan-check", help="R21: neighbouring scenes contrast on location, scale, hue, move")
     p.add_argument("film_dir")
     p.set_defaults(fn=cmd_plan_check)
@@ -924,11 +1149,17 @@ def main():
     p.add_argument("film_dir")
     p.add_argument("--draft", action="store_true")
     p.add_argument("--engine", default="auto")
+    p.add_argument("--no-reviewer-check", action="store_true", help="skip the reviewer-check after a full build")
     p.set_defaults(fn=cmd_build)
     p = sub.add_parser("tts-install")
     p.set_defaults(fn=cmd_tts_install)
     a = ap.parse_args()
     if getattr(a, "film_dir", None):
+        if (Path(a.film_dir) / "local_archetypes").is_dir():
+            sys.path.insert(0, str(ROOT))
+            import archetypes
+            names = archetypes.load_local(a.film_dir)
+            print(f"local archetypes: {', '.join(names)}")
         from psl import set_film_overrides
         bp = Path(a.film_dir) / "brief.json"
         if bp.exists():

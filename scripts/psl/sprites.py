@@ -258,13 +258,17 @@ WORKER_SUIT = ("orange", "rust", "maroon")
 
 
 # from films/airplane-windows/local_aw_art.py (person)
-def worker(cv, x, feet, h, t=0.0, facing=1, look_up=0.0):
+def worker(cv, x, feet, h, t=0.0, facing=1, look_up=0.0, pose="stand"):
     """Worker in a coverall: 7 heads tall, legs 47% of height, limbs as quads at least half a head wide, three tones.
-    Light from the upper left. Returns the box."""
+    Light from the upper left. pose "stand" (default) or "kneel": near knee on the ground at `feet`, near shin lying
+    back 1.9 head units, far thigh vertical, far foot flat, torso upright, hip 2.0 head units above the ground. h is
+    always the standing height. Returns the box."""
+    if pose not in ("stand", "kneel"):
+        raise ValueError(f"pose must be stand or kneel, not {pose!r}")
     hu = h / 7.0                         # head unit
     lit, mid, shd = WORKER_SUIT
     breath = math.sin(t * 1.7) * 0.25
-    hip = feet - 0.47 * h
+    hip = feet - 0.47 * h if pose == "stand" else feet - 2.0 * hu
     sh_y = hip - 2.45 * hu + breath
     lw = max(2.0, 0.6 * hu)              # leg width
     aw = max(2.0, 0.5 * hu)              # arm width
@@ -277,9 +281,16 @@ def worker(cv, x, feet, h, t=0.0, facing=1, look_up=0.0):
                  (x1 - nx * w1 / 2, y1 - ny * w1 / 2), (x0 - nx * w0 / 2, y0 - ny * w0 / 2)], col)
 
     # far leg and far arm in shadow
-    quad((x + 0.35 * hu * facing, hip), (x + 0.45 * hu * facing, feet - 0.35 * hu), lw, lw * 0.85, shd)
+    if pose == "kneel":                  # far thigh forward to the raised knee, shin straight down, foot flat
+        kx = x + 1.1 * hu * facing
+        quad((x + 0.3 * hu * facing, hip), (kx, hip - 0.05 * hu), lw, lw * 0.9, shd)
+        quad((kx, hip - 0.05 * hu), (kx + 0.05 * hu * facing, feet - 0.35 * hu), lw * 0.9, lw * 0.85, shd)
+        cv.rect(kx - lw / 2 + 0.1 * hu * facing, feet - 0.4 * hu, lw * 1.6, 0.45 * hu, "ink")
+    else:
+        quad((x + 0.35 * hu * facing, hip), (x + 0.45 * hu * facing, feet - 0.35 * hu), lw, lw * 0.85, shd)
     quad((x + 0.9 * hu * facing, sh_y + 0.3 * hu), (x + 1.05 * hu * facing, hip + 0.3 * hu), aw, aw * 0.85, shd)
-    cv.rect(x + 0.1 * hu * facing - lw / 2, feet - 0.4 * hu, lw * 1.5, 0.45 * hu, "ink")
+    if pose == "stand":
+        cv.rect(x + 0.1 * hu * facing - lw / 2, feet - 0.4 * hu, lw * 1.5, 0.45 * hu, "ink")
     # torso: two head widths, lit on the left
     tw = 2.0 * hu
     cv.poly([(x - tw / 2, sh_y), (x + tw / 2, sh_y), (x + tw * 0.42, hip + 0.2 * hu), (x - tw * 0.42, hip + 0.2 * hu)], mid)
@@ -287,9 +298,17 @@ def worker(cv, x, feet, h, t=0.0, facing=1, look_up=0.0):
     cv.rect(x + tw * 0.28, sh_y, max(1, tw * 0.22), hip - sh_y, shd)
     cv.rect(x - tw * 0.42, hip - 0.1 * hu, tw * 0.84, max(1, 0.25 * hu), "ink")          # belt
     # near leg
-    quad((x - 0.35 * hu * facing, hip), (x - 0.4 * hu * facing, feet - 0.35 * hu), lw, lw * 0.9, mid)
-    quad((x - 0.55 * hu * facing, hip), (x - 0.58 * hu * facing, feet - 0.35 * hu), max(1, lw * 0.35), max(1, lw * 0.3), lit)
-    cv.rect(x - 0.4 * hu * facing - lw * 0.6, feet - 0.4 * hu, lw * 1.6, 0.45 * hu, "ink")
+    if pose == "kneel":                  # thigh down to the knee on the ground, shin lying back, boot at its end
+        knee = (x - 0.25 * hu * facing, feet - 0.35 * hu)
+        heel = (knee[0] - 1.9 * hu * facing, feet - 0.3 * hu)
+        quad((x - 0.35 * hu * facing, hip), knee, lw, lw * 0.9, mid)
+        quad((x - 0.55 * hu * facing, hip), (knee[0] - 0.2 * hu * facing, knee[1] - 0.3 * hu), max(1, lw * 0.35), max(1, lw * 0.3), lit)
+        quad(knee, heel, lw * 0.9, lw * 0.8, mid)
+        cv.rect(min(heel[0], heel[0] - 0.5 * hu * facing), feet - 0.45 * hu, 0.5 * hu, 0.45 * hu, "ink")
+    else:
+        quad((x - 0.35 * hu * facing, hip), (x - 0.4 * hu * facing, feet - 0.35 * hu), lw, lw * 0.9, mid)
+        quad((x - 0.55 * hu * facing, hip), (x - 0.58 * hu * facing, feet - 0.35 * hu), max(1, lw * 0.35), max(1, lw * 0.3), lit)
+        cv.rect(x - 0.4 * hu * facing - lw * 0.6, feet - 0.4 * hu, lw * 1.6, 0.45 * hu, "ink")
     # near arm
     quad((x - 0.95 * hu * facing, sh_y + 0.3 * hu), (x - 1.1 * hu * facing, hip + 0.25 * hu), aw, aw * 0.85, lit)
     cv.ellipse(x - 1.1 * hu * facing, hip + 0.35 * hu, max(1, aw * 0.45), max(1, aw * 0.45), "tan")
@@ -300,13 +319,20 @@ def worker(cv, x, feet, h, t=0.0, facing=1, look_up=0.0):
     cv.ellipse(x + 0.15 * hu, hy + 0.1 * hu, 0.25 * hu, 0.3 * hu, "taupe")
     cv.ellipse(x, hy - 0.25 * hu, 0.55 * hu, 0.38 * hu, "gold")
     cv.rect(x - 0.7 * hu, hy - 0.12 * hu, 1.4 * hu, max(1, 0.18 * hu), "ochre")
+    if pose == "kneel":
+        x0, x1 = sorted((x - 2.65 * hu * facing, x + 1.75 * hu * facing))
+        return (min(x0, x - tw * 0.7), hy - 0.65 * hu, max(x1, x + tw * 0.7), feet)
     return (x - tw * 0.7, hy - 0.65 * hu, x + tw * 0.7, feet)
 
 
 # from films/airplane-windows/local_aw_art.py (person_props)
-def worker_props(h):
-    """Measured proportions (head units) for the R2 check."""
-    return {"heads_tall": 7.0, "leg_share": 0.47, "leg_width_heads": 0.6, "arm_width_heads": 0.5}
+def worker_props(h, pose="stand"):
+    """Measured proportions (head units) for the R2 check. pose "kneel" adds the kneeling height (head units from the
+    ground to the crown) and the shin length lying on the ground."""
+    props = {"heads_tall": 7.0, "leg_share": 0.47, "leg_width_heads": 0.6, "arm_width_heads": 0.5}
+    if pose == "kneel":
+        props.update({"kneel_height_heads": 5.2, "shin_ground_heads": 1.9, "hip_heads": 2.0})
+    return props
 
 
 # from films/acid-rain/local_ar_art.py (COAT)

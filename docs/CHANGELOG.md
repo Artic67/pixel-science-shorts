@@ -1,5 +1,35 @@
 # Changelog
 
+## kit 3.1 (library 1.1.0): reliable reviewer, bounded fix loops, merged proposals
+
+- Headless sessions (`psl/headless.py`): the prompt goes on stdin, the native `claude.exe` replaces the npm `claude.cmd`
+  shim (cmd.exe cut the prompt at its first newline and dropped the flags), JSON output with usage, only the named
+  tools (no MCP servers or skills: 80K tokens per call down to 8K). A session that writes nothing is reported with its
+  exit code and last output lines, with a diagnosis. Reviewer model: `PSCI_REVIEWER_MODEL` or the preset (`opus`).
+- `psci.py reviewer-check`: a tiny headless round trip. A full build runs it (cached 6 h after a success); `deliver`
+  refuses with its message when it fails. The cold viewer launcher uses the same exe finder and flags.
+- Stable review (`psl/reviewlog.py`): a whole-film meaning audit (`claim_direction`, `caption_picture_agreement`,
+  `scale_qualified`) where one no fails; craft items answered per scene; `pack.json` lists a render hash per scene;
+  `psci.py review` re-reviews only changed scenes and their neighbours from a scoped pack (`pack.scoped`) and carries
+  the other answers over; an answer that flips on unchanged pixels gets a third run on that scene, majority wins.
+  `checklist_log.json` version 2 keeps every answer per item and scene; `scores` prints flips per item and the loop status.
+- Fix loop: at most 2 fix rounds, early stop when a round does not lower the no count on its changed scenes;
+  `deliver --accept-open "item, item" --accepted-by NAME` for open craft items once every meaning item is yes.
+- Budgets (`psl/budget.py`): `brief.json` `budget_tokens` and per-stage shares (preset `budget`); headless calls record
+  their tokens in `build/usage.json`, `psci.py usage` records a subagent; `psci.py budget` (exit 2 at 80%, 3 at 100%,
+  where it writes the open items to `run_notes.md`); `build` prints the budget line; `review` stops at 100%.
+- Film-local archetypes: `psci.py` loads `<film>/local_archetypes/` itself (`archetypes.load_local`), and the cache key
+  of a local archetype hashes only the helper functions it reaches (`archetypes.local_key`), so editing one topic-art
+  function no longer re-renders every scene. Preset keys `review` and `budget` stay out of the cache key.
+- Honest exaggeration (`psl/honesty.py`): scene `compare` pairs against the facts' ratio (more than 2 times off needs an
+  `exaggeration` declaration, a reversed order always fails) in `check` and `scale_honesty`; new gate
+  `exaggeration_chip` (the chip text on screen whenever the exaggerated object is visible).
+- US spelling in on-screen text and line text (`checks.spelling_problems`, `checks.UK_US`).
+- Merged proposals: `sprites.worker(pose="kneel")` and `worker_props(pose=...)`; `depth.ui_last` (chips after the
+  occluder); `dataviz.split_ab(labels=None)`; `scene.leader_end` (a leader never crosses its text); `label_reveal`
+  guard for whitespace-only partial text; `unit_mix` reads "1 IN 10" as a ratio.
+- `scripts/bk_reviewer_seeded.py`: seeded-defect test of the reviewer (`docs/reviewer_seeded_test.md`).
+
 ## sunlight-age phase 6
 
 - Captions run on to the next caption (and the last to the end) when captions show from frame 0; gate caption_gap

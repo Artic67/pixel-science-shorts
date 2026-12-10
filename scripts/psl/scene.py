@@ -644,8 +644,7 @@ class Scene:
                     tx, ty = self._place(n, nid, w, fnt.cap_height * scl, t0, t1)
                 tx = max(10, min(self.W - w - 10, tx))
                 ty = max(SAFE_Y + 4, min(self.H - 14, ty))
-                ex = tx - 3 if tx > sx else tx + w + 2
-                ey = ty + (fnt.cap_height * scl) // 2
+                ex, ey = leader_end(sx, sy, tx, ty, w, fnt.cap_height * scl)
                 mx, my = snap(lerp(sx, ex, grow)), snap(lerp(sy, ey, grow))
                 if n.get("leader", True):               # "leader": false for a label that sits on its own mark
                     _line(frame, sx, sy + 1, mx, my + 1, dark, 1)
@@ -702,6 +701,15 @@ class Scene:
                 "events": sorted(self.events), "values": sorted(self.values), "anchors": sorted(self.anchors),
                 "sizes": self.sizes, "light_plan": self.light_plan, "ruler_ppm": inf.get("ruler_ppm"),
                 "parallax_depths": sorted(inf["depths"])}
+
+
+def leader_end(sx, sy, tx, ty, w, h):
+    """End point of a label's leader line from its anchor (sx, sy) to the text box at (tx, ty), w x h: the near side
+    edge, or, when the anchor sits inside the text's x range (a camera zoom moved it after the label was placed), the
+    nearest top or bottom edge, so the leader never crosses its own text."""
+    if tx <= sx <= tx + w:
+        return sx, (ty + h + 1 if sy > ty + h // 2 else ty - 2)
+    return (tx - 3 if tx > sx else tx + w + 2), ty + h // 2
 
 
 def _line(frame, x0, y0, x1, y1, col, width=1):
