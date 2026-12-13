@@ -190,6 +190,8 @@ def resolve(film, voice=None, fps=24, wpm=165.0):
             sh["t"] = round(when(sh["t"]), 3)
         for fx in s.get("sfx", []):
             fx["t"] = round(when(fx["t"]), 3)
+        if isinstance(s.get("exaggeration"), dict) and "t" in s["exaggeration"]:   # kit 3.1: when the exaggerated object shows
+            s["exaggeration"]["t"] = [round(max(0.0, when(s["exaggeration"]["t"][0])), 3), round(min(dur, when(s["exaggeration"]["t"][1])), 3)]
         if isinstance(s.get("zoom_macro"), dict) and "t" in s["zoom_macro"]:
             s["zoom_macro"]["t"] = [round(when(v), 3) for v in s["zoom_macro"]["t"]]
 

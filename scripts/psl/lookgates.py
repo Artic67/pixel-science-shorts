@@ -205,7 +205,7 @@ def unit_mix(texts):
     """Texts on one frame (caption and chips) -> problems where one kind of quantity shows in two unit systems."""
     seen = {}
     for t in texts:
-        for num, unit in re.findall(r"(\d[\d,.]*)\s*(°?[A-Za-z/]+)", str(t)):
+        for num, unit in re.findall(r"(\d[\d,.]*)\s*(°?[A-Za-z/]+)(?!\s*\d)", str(t)):
             u = unit.upper()
             for kind, (metric, imperial) in _UNIT_SYSTEMS.items():
                 system = "metric" if u in metric else "imperial" if u in imperial else None

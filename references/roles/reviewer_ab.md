@@ -33,3 +33,9 @@ The orchestrator maps A/B to old/new with `ab_key.json`. A changed scene passes 
 worse in the new version and the new side has no defects. The control tile is the same scene on
 both sides: every non-`same` answer on it counts as reviewer noise and is reported.
 The absolute 4.0 bar (reviewer.md) is applied once, to the final cut only, with one review.
+
+## Place in the loop (kit 3.1)
+
+The pass decision of a fix round comes from the scoped review (`reviewer.md`, "Iteration reviews"), whose answers are
+logged per scene in `review/checklist_log.json`. An A/B result is advice for the art director; it does not pass or
+fail a round.

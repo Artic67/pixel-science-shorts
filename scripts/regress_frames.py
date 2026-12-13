@@ -4,8 +4,8 @@
   python scripts/regress_frames.py compare <film_dir> <tag_a> <tag_b>  -> table, exit 1 on any failing pair
 
 Frames come from build/film.resolved.json (the spec of the last build), drawn by the archetypes alone at the film's
-logical resolution and scaled to 540 px wide with nearest neighbour. A film folder with a local_psci.py is imported
-first so its film-local archetypes are registered.
+logical resolution and scaled to 540 px wide with nearest neighbour. A film folder's local_archetypes/ are registered first
+(archetypes.load_local; an old local_psci.py wrapper is imported when there is no such folder).
 
 Pass rule (consolidation brief, section 6): mean absolute difference at most 2 levels of 255, and no 16 x 16 px
 block (on the 540 px frame) whose mean difference exceeds 30 levels. Never writes to out/."""
@@ -31,6 +31,10 @@ AT = 0.60
 
 
 def _load_local(film_dir):
+    if (Path(film_dir) / "local_archetypes").is_dir():          # kit 3.1: the kit registers film-local archetypes itself
+        import archetypes
+        archetypes.load_local(film_dir)
+        return
     lp = Path(film_dir) / "local_psci.py"
     if lp.exists():
         sys.path.insert(0, str(Path(film_dir).resolve()))

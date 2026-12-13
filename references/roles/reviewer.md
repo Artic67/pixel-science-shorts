@@ -16,18 +16,37 @@ and did not separate a weak film from a strong one. A yes or no with one line of
 
 Do not read `facts.json`, `script.json`, `film.json`, `run_notes.md` or anything under `build/`.
 
+## Part 0: meaning audit (whole film, every review)
+
+Go through the whole-film contact sheets (`review/sheets/`) once and answer three items, each `"yes"` or `"no"` with
+one line of evidence and a time stamp. These are the errors that mislead a viewer; one "no" fails the review.
+
+| Item | Yes when |
+|---|---|
+| `claim_direction` | the picture and the captions support the film's claim and never read backwards (the car that should slide does not steer, the faster thing is not drawn slower) |
+| `caption_picture_agreement` | no caption contradicts what is on screen at that moment: what it names is visible, and what it says happens is what the picture shows |
+| `scale_qualified` | every drawing that is not to scale (drawn larger or smaller than life, or sped up) carries a qualifier on screen while it is visible ("DRAWN 30X LARGER", "NOT TO SCALE") |
+
+Read each caption against its cell, word by word: a caption over the wrong picture, a unit that does not fit the
+quantity and a size gap with no qualifier are all meaning defects, even when every craft item passes.
+
 ## Part 1: craft checklist
 
-Answer all 11 items for the whole film: `"yes"` (the film meets it everywhere), `"no"` (it fails somewhere) or
-`"n/a"`. Each answer carries one line of evidence with a time stamp ("12.5 s: ..."). A single clear failure
-makes the answer no. Then list every defect you saw, one entry each.
+Answer all 11 items: `"yes"` (the film meets it everywhere), `"no"` (it fails somewhere) or `"n/a"`, and give each
+item a `"scenes"` map with one answer per scene id in `pack.json` (`{"s1": "yes", "s2": "no"}`). Each answer carries
+one line of evidence with a time stamp ("12.5 s: ..."). A single clear failure makes the answer no for that scene.
+Then list every defect you saw, one entry each, with its scene.
+
+A **scoped review** (the prompt names the scenes, and `review/scoped/pack.json` holds only their cells, keyframes,
+crops and motion strips) answers the craft items for those scenes only and writes `"scope"` with their ids. The
+answers for the other scenes carry over from earlier reviews. The meaning audit still covers the whole film.
 
 | Item | Yes when |
 |---|---|
 | `depth_layers` | every scene stacks planes (foreground, middle, far), and far planes are paler and cooler (atmospheric perspective) |
 | `light_direction` | one light direction per scene, and shading, highlights and shadows agree with the visible light source |
 | `rim_or_shadow` | the main object carries a rim light or a cast shadow that grounds it |
-| `palette_consistency` | one palette and value range across scenes; no scene looks washed out, grey or from another film |
+| `palette_consistency` | one palette and value range across scenes; no scene looks washed out, gray or from another film |
 | `grid_consistency` | one pixel grid everywhere: no smooth, blurred, rotated or finer-grid elements, text included |
 | `proportion_scale` | sprites have believable proportions (people, animals, objects), and every size shown agrees with the scale bars, labels and known objects beside it |
 | `label_legibility` | every label and caption is readable at phone size, spelled and spaced correctly, with correct units, and a caption is present whenever one is expected |
@@ -50,9 +69,15 @@ missed size, unit and hold defects that were visible in the frames):
    before `?`, `,`, `.`, `!`), spelling, and units: the symbol must be the right one for the quantity and in the
    right case (length, mass, speed). Note every second with no caption while the picture changes.
 3. **Hold audit.** Compare neighbouring cells of the contact sheets. List every stretch of 3 s or more where
-   the cells look nearly the same. Each such stretch is an `ambient_motion` or `no_cheap_look` defect.
+   the cells look nearly the same. Each such stretch is an `ambient_motion` or `no_cheap_look` defect, with one
+   exception: when `pack.json` says `"ending": "hold"`, the last 1.0 s (`hold_s`) holds still on purpose (rule R23,
+   gate `hold_ending`). Do not count it under `ambient_motion` or `no_cheap_look`.
 4. **Repeat audit.** List every composition that appears again later. A repeat that adds nothing new is a
    `camera_cuts` defect.
+
+The strip of picture behind each caption is kept calm on purpose: the `caption_safe` gate limits its edges and luma
+spread so the caption reads. A plain, low-detail band under a caption is that rule at work and is not a
+`no_cheap_look` defect. Judge `no_cheap_look` on the rest of the frame.
 
 ## Part 2: viewer pass (mute)
 
@@ -67,8 +92,13 @@ Go through the contact sheets in order as a viewer with the sound off.
 
 ```json
 {"pack": "<pack id from pack.json>", "reviewer": "independent",
- "items": {"depth_layers": {"answer": "yes", "evidence": "0-47 s: three planes in every scene, far hills paler"},
-           "proportion_scale": {"answer": "no", "evidence": "4.5 s: the person is taller than the 2 m mark"}},
+ "meaning": {"claim_direction": {"answer": "yes", "evidence": "28 s: the locked car slides, the other steers"},
+             "caption_picture_agreement": {"answer": "no", "evidence": "4.5 s: LET GO while the wheel locks"},
+             "scale_qualified": {"answer": "yes", "evidence": "22 s: DRAWN 35X LARGER beside the tire gap"}},
+ "items": {"depth_layers": {"answer": "yes", "evidence": "0-47 s: three planes in every scene, far hills paler",
+                            "scenes": {"s1": "yes", "s2": "yes"}},
+           "proportion_scale": {"answer": "no", "evidence": "4.5 s: the person is taller than the 2 m mark",
+                                "scenes": {"s1": "no", "s2": "yes"}}},
  "audits": {"scale": ["4.5 s: person labelled 1.7 m reaches the 2.4 m mark: too tall"], "text": ["1.5 s: THIS CLOUD WEIGHS ..."],
             "holds": ["24-31 s: cells nearly identical"], "repeats": ["21 s repeats the 5 s shot"]},
  "defects": [{"t": "4.5", "item": "proportion_scale", "what": "person has thin stick legs and stands taller than the scale bar"}]}
@@ -99,5 +129,7 @@ Return one line: the items answered no, and the verdict.
 
 ## Iteration reviews
 
-For a fix round, use the paired A/B review (`references/roles/reviewer_ab.md`): two versions side by side in a
-random order, a preference per item. Absolute scores are not used.
+A fix round is reviewed by a fresh scoped review: only the scenes whose render changed and their neighbours, plus the
+whole-film meaning audit (`psci.py review <film>` builds `review/scoped/` and starts it). When a craft answer flips on
+a scene whose pixels did not change, a third fresh run answers that item on that scene only, and the majority holds.
+The paired A/B reviewer (`references/roles/reviewer_ab.md`) stays available for a side by side look at one change.

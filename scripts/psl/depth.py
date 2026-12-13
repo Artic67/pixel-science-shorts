@@ -356,11 +356,21 @@ def save_plane_ids(sc, t, path):
     return path
 
 
+def ui_last(sc):
+    """Move every item with role "ui" (chips, source chip) to the end of sc.items, keeping the order otherwise, so
+    a chip plane registered before depth.occluder is not drawn under it (icefire: four source chips were hidden)."""
+    ui = [i for i in sc.items if isinstance(i, dict) and i.get("role") == "ui"]
+    if ui:
+        sc.items[:] = [i for i in sc.items if not (isinstance(i, dict) and i.get("role") == "ui")] + ui
+    return len(ui)
+
+
 def finish(sc, region=(-48, -48, 318, 528)):
     """Kit contract for library archetypes (test_archetypes detail floor): a load assertion that the subject stays in
     frame, at least one light pool, and the occluder and ambient layers counted as kinds."""
     if sc.subject_fn is not None:
         sc.inside("subject", sc.subject_fn, region)
+    ui_last(sc)
     if not sc.info.get("lights"):
         sc.light((135, 140), 90, "gold", 0.12, depth=0.75)
     extra = [o.get("kind", "occluder") + " occluder" for o in sc.info.get("occluders", [])]

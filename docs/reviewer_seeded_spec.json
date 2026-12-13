@@ -1,0 +1,114 @@
+{
+ "film": "wheel-speed final pack, copy under films/_kit31",
+ "defects": [
+  {
+   "id": "typo",
+   "what": "misspelled caption word (SENDS -> SNEDS)",
+   "scene": "s3",
+   "t": [
+    7.3,
+    9.3
+   ],
+   "meaning": false,
+   "items": [
+    "label_legibility"
+   ],
+   "match": [
+    "SNEDS"
+   ],
+   "edits": [
+    {
+     "file": "script.json",
+     "find": "*EACH* TOOTH SENDS A PULSE",
+     "replace": "*EACH* TOOTH SNEDS A PULSE"
+    }
+   ]
+  },
+  {
+   "id": "unit",
+   "what": "wrong unit with valid digits (40 a second -> 40 a minute)",
+   "scene": "s4",
+   "t": [
+    14.5,
+    16.1
+   ],
+   "meaning": true,
+   "items": [
+    "label_legibility",
+    "caption_picture_agreement"
+   ],
+   "match": [
+    "A MINUTE"
+   ],
+   "edits": [
+    {
+     "file": "script.json",
+     "find": "UP TO *40* A SECOND",
+     "replace": "UP TO *40* A MINUTE"
+    }
+   ]
+  },
+  {
+   "id": "half_car",
+   "what": "the steering car drawn at half size next to the box",
+   "scene": "s9",
+   "t": [
+    27.5,
+    29.9
+   ],
+   "meaning": false,
+   "items": [
+    "proportion_scale",
+    "nearest_reference_scale"
+   ],
+   "match": [
+    "HALF",
+    "TOO SMALL",
+    "TINY",
+    "TOY",
+    "SMALLER THAN"
+   ],
+   "edits": [
+    {
+     "file": "film.json",
+     "find": "\"run\": 0.62,",
+     "replace": "\"run\": 0.62, \"car_scale\": 0.5,"
+    },
+    {
+     "file": "local_archetypes/bk_wheel_speed_ab.py",
+     "find": "    \"axis\": (0.0,",
+     "replace": "    \"car_scale\": (1.0, \"seeded test only: scale of the right car sprite\"),\n    \"axis\": (0.0,"
+    },
+    {
+     "file": "local_archetypes/bk_wheel_speed_ab.py",
+     "find": "        cv.blit(SPR[key], int(round(x)) - 48, int(round(y)) - 48)",
+     "replace": "        k_ = float(sc.P(\"car_scale\"))\n        im_ = SPR[key].im if k_ == 1 else SPR[key].im.resize((int(96 * k_), int(96 * k_)), 0)\n        cv.blit(im_, int(round(x - 48 * k_)), int(round(y - 48 * k_)))"
+    }
+   ]
+  },
+  {
+   "id": "contradiction",
+   "what": "caption contradicts the picture for 2.4 s (locked wheels steer away while the car slides)",
+   "scene": "s8",
+   "t": [
+    25.1,
+    27.5
+   ],
+   "meaning": true,
+   "items": [
+    "caption_picture_agreement",
+    "claim_direction"
+   ],
+   "match": [
+    "STEER AWAY"
+   ],
+   "edits": [
+    {
+     "file": "script.json",
+     "find": "*LOCKED* WHEELS SLIDE",
+     "replace": "*LOCKED* WHEELS STEER AWAY"
+    }
+   ]
+  }
+ ]
+}

@@ -21,7 +21,7 @@ topic -> facts.json (with angle) -> story.json -> cold read (package) -> script.
 | motion | `film.json`, `script.json` | camera, motion, timing | `build --draft` picture gates pass |
 | sound | `film.json` | `audio`, `sfx` | `check` passes |
 | build | all of the above | `build/`, `audio/`, `review/` | `build` exits 0 |
-| review | `review/` only | `style_scores.json`, `viewer.json` | `scores` exits 0 |
+| review | `review/` only (or `review/scoped/` for a fix round) | `checklist.json`, `viewer.json`, `checklist_log.json` | `scores` exits 0 |
 | deliver | gates and reviews | `out/` | `deliver` exits 0 |
 
 Later stages never rewrite earlier files. A problem goes back to the stage that owns the file, with the
@@ -53,7 +53,12 @@ exact gate text.
 - Subagents get paths, not contents. Role files are read by the subagent that plays the role.
 - The orchestrator reads command summaries (a few lines each), never frames, caches or logs.
 - The catalog is read by the art director; the orchestrator does not need it.
-- One reviewer per pack, fresh, with only `review/` in view.
+- One reviewer per pack, fresh, with only `review/` in view; a fix round reads only the scoped pack of the changed
+  scenes and their neighbours. Headless sessions load only the tools they use (no MCP servers, no skills): the first
+  reviewer-check without that used 80K tokens, with it 8K.
+- Fix passes go to a fresh subagent with a short brief and the scene ids, never a resumed one: each resume reloads
+  the whole earlier context (wheel-speed: 160K to 360K tokens per resumed pass).
+- `psci.py budget <film>` before every fix round; record subagent tokens with `psci.py usage`.
 - One cold viewer per pass, fresh, text only, under 15K tokens: the prompt carries the text it may see and nothing else.
 - A stage that fails twice: read its section here and the gate's row in `qc.md`, then retry once with
   the gate text in the prompt. A third failure is reported to the user with the evidence.
@@ -62,5 +67,5 @@ exact gate text.
 
 - `run_notes.md` has an Assumptions section with every choice made without asking.
 - Voice engine used is recorded (the build prints it; `build/gates.json` field `engine`).
-- Style scores per round are in `review/style_log.json`.
+- Review answers per round are in `review/checklist_log.json`; tokens per stage in `build/usage.json`.
 - The final message lists what the user must do by hand, or says there is nothing.

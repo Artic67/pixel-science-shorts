@@ -56,6 +56,62 @@ def event_times(tl, metas):
     return sorted(times)
 
 
+def scene_hashes(final, tl):
+    """Per-scene render hash for scene-scoped re-review: the final frames of the scene's span (captions and
+    transitions included) plus its caption texts. -> [{"id", "t", "dur", "hash"}] in film order."""
+    fps, out = tl["fps"], []
+    for s in tl["scenes"]:
+        a = int(round(s["t"] * fps))
+        h = hashlib.sha1(final[a:a + s["frames"]].tobytes())
+        h.update(str([(c["text"], round(c["t"] - s["t"], 3), round(c["end"] - s["t"], 3)) for c in tl["captions"] if c["scene"] == s["id"]]).encode())
+        out.append({"id": s["id"], "t": round(s["t"], 3), "dur": round(s["dur"], 3), "hash": h.hexdigest()[:12]})
+    return out
+
+
+def scoped(film_dir, scene_ids, name="scoped"):
+    """Scene-filtered review pack in review/<name>/: contact sheets cut down to the cells of the given scenes, their
+    keyframes, annotation crops and motion strips, and a pack.json with "scope". The whole-film sheets stay in
+    review/sheets/ for the meaning audit. -> the scoped index. Saves the reviewer from reading unchanged scenes."""
+    import json
+    import shutil
+    rdir = Path(film_dir) / "review"
+    idx = json.loads((rdir / "pack.json").read_text(encoding="utf-8"))
+    want = list(scene_ids)
+    span = {s["id"]: (s["t"], s["t"] + s["dur"]) for s in idx["scenes"]}
+    out = rdir / name
+    if out.exists():
+        shutil.rmtree(out)
+    for sub in ("sheets", "keyframes", "crops", "motion"):
+        (out / sub).mkdir(parents=True)
+    cells = []
+    for sh in idx["sheets"]:
+        im = Image.open(rdir / sh["file"]).convert("RGB")
+        for k, t in enumerate(sh.get("cell_t", [])):
+            if any(span[s][0] - 1e-6 <= t < span[s][1] for s in want if s in span):
+                x, y = (k % 6) * 274, (k // 6) * 484
+                cells.append(im.crop((x, y, x + 270, y + 480)))
+    sheets = []
+    for i in range(0, len(cells), 18):
+        chunk = cells[i:i + 18]
+        r = (len(chunk) + 5) // 6
+        sheet = Image.new("RGB", (6 * 274 - 4, r * 484 - 4), (8, 8, 12))
+        for k, c in enumerate(chunk):
+            sheet.paste(c, ((k % 6) * 274, (k // 6) * 484))
+        nm = f"sheets/sheet_{len(sheets) + 1:02d}.png"
+        sheet.save(out / nm)
+        sheets.append(nm)
+    keep = {"keyframes": [], "crops": [], "motion": []}
+    for key in keep:
+        for row in idx.get(key, []):
+            if row["scene"] in want:
+                shutil.copy(rdir / row["file"], out / row["file"])
+                keep[key].append(row)
+    sub = {"pack": idx["pack"], "scope": want, "scenes": [s for s in idx["scenes"] if s["id"] in want],
+           "sheets": sheets, "film_sheets": [f"../{s['file']}" for s in idx["sheets"]], **keep}
+    (out / "pack.json").write_text(json.dumps(sub, indent=1), encoding="utf-8")
+    return sub
+
+
 def build(film, tl, paths, film_dir, gates=None, ctx=None, audio_report=None, facts_rows=None, log=print):
     from .render import load_scene
     pal = Palette()
@@ -80,7 +136,8 @@ def build(film, tl, paths, film_dir, gates=None, ctx=None, audio_report=None, fa
             sheet.paste(Image.fromarray(rgb), ((k % cols) * 274, (k // cols) * 484))
         name = f"sheets/sheet_{len(sheets) + 1:02d}.png"
         sheet.save(rdir / name)
-        sheets.append({"file": name, "from_s": chunk[0][0], "to_s": chunk[-1][0], "cells": len(chunk)})
+        sheets.append({"file": name, "from_s": chunk[0][0], "to_s": chunk[-1][0], "cells": len(chunk),
+                       "cell_t": [round(float(t), 3) for t, _ in chunk]})
     # keyframes, style comparisons, annotation crops
     refs = refs_dir()
     ref_imgs = [Image.open(p).convert("RGB") for p in sorted(refs.iterdir())[:3] if p.suffix.lower() in (".webp", ".png", ".jpg")] if refs else []
@@ -163,6 +220,7 @@ def build(film, tl, paths, film_dir, gates=None, ctx=None, audio_report=None, fa
     h.update(final.tobytes())
     h.update(str(tl["captions"]).encode())
     pack_hash = h.hexdigest()[:12]
+    scene_rows = scene_hashes(final, tl)
     # reports
     if gates is not None:
         write_json(rdir / "qc_report.json", {"pack": pack_hash, "ok": all(g["ok"] for g in gates.values()), "gates": gates})
@@ -190,9 +248,10 @@ def build(film, tl, paths, film_dir, gates=None, ctx=None, audio_report=None, fa
         for r in facts_rows:
             lines.append(f"| {r['id']} | {r['statement'].replace('|', '/')} | {r['value'] if r['value'] is not None else ''} | {r['unit']} | {r['type']} | {r['check']} | {r['source']} |")
         (rdir / "fact_ledger.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    index = {"pack": pack_hash, "duration": tl["duration"], "sheets": sheets, "keyframes": keyframes, "crops": crops,
+    index = {"pack": pack_hash, "duration": tl["duration"], "scenes": scene_rows, "sheets": sheets, "keyframes": keyframes, "crops": crops,
              "motion": motion, "refs_available": bool(ref_imgs), "style_sheets": [f"style/{s['id']}.png" for s in tl["scenes"]] if ref_imgs else [],
-             "reports": ["qc_report.md", "audio_report.md", "fact_ledger.md"]}
+             "reports": ["qc_report.md", "audio_report.md", "fact_ledger.md"],
+             "ending": film.get("ending", "loop"), "hold_s": 1.0 if film.get("ending") == "hold" else 0.0}
     write_json(rdir / "pack.json", index)
     log(f"  review pack {pack_hash}: {len(sheets)} contact sheets ({len(cells)} frames), {len(keyframes)} keyframes, {len(crops)} annotation crops")
     return index

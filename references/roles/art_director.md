@@ -61,13 +61,13 @@ group of lines, with which params, and which labels point at what. You do not wr
   - Give a number's annotation a `cue`: the line and phrase where the number is spoken. It must appear
     within half a second of the voice.
   - Place text with `dx`, `dy` from the anchor so it sits on a calm area, below y = 100.
-- `grade` (optional): `{"warmth": 0.1}` nudges one scene's colour. Keep within -0.3 to 0.3.
+- `grade` (optional): `{"warmth": 0.1}` nudges one scene's color. Keep within -0.3 to 0.3.
 - Film-level: `"format": "pixel-science-short/1"`, `"slug"`, `"seed"` (any integer; it fixes skylines and
   mountains), `"scenes"`.
 
 ## Look rules
 
-- Every scene must read in the first half second: big subject, bright centre, one light source.
+- Every scene must read in the first half second: big subject, bright center, one light source.
 - Night and space scenes are the darkest allowed. Avoid two dark scenes in a row.
 - Annotation text is small. Use `"size": 2` for the one number the scene is about.
 - Do not restate the caption in a label. A label names a thing or shows a live number.

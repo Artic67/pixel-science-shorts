@@ -65,6 +65,8 @@ list in `run_notes.md` which library archetypes and primitives the film uses and
 - **R24.** Foreground occluders come from `depth.occluder` (8 to 12 % of the frame, off the hero, caption and chips).
 - **R25.** `deliver` runs the independent reviewer (a headless session) when the review is stale and writes whether it
   ran to `out/delivery_log.md` with the library version. `--manual-review` means a person reviewed the pack.
+  `psci.py reviewer-check` proves a headless session can start (PATH, sign-in, credits, a file round trip); a full
+  `build` runs it, and `deliver` refuses with its message when it fails.
 
 ## /new "<topic or question>" [length] [mood]
 
@@ -86,7 +88,7 @@ reports them).
 | 4 | Motion | animator subagent | `film.json`, `roles/animator.md` | `film.json` camera, motion, annotation timing | `psci.py check`, then `psci.py build --draft` |
 | 5 | Sound | sound subagent (or you, it is small) | `film.json`, `roles/sound.md` | `film.json` audio and sfx | `psci.py check` |
 | 6 | Build | you | nothing | `build/film.mp4`, `review/` | `psci.py build` exits 0 |
-| 7 | Review | reviewer subagent, fresh each time | `review/` only, `roles/reviewer.md`, `references/style_bible.md` | `review/checklist.json`, `review/viewer.json` | `psci.py scores` |
+| 7 | Review | headless reviewer, fresh each time (`psci.py review`) | `review/` only, `roles/reviewer.md`, `references/style_bible.md` | `review/checklist.json`, `review/viewer.json` | `psci.py scores` |
 | 8 | Deliver | you | `review/qc_report.md` | `out/` | `psci.py deliver` exits 0 |
 | 9 | Analytics (kit session) | Oleg, then you | YouTube Studio export after each upload | `video-analytics/` (outside the kit) | `scripts/bk_calibrate_cold.py score` reruns the calibration |
 
@@ -116,16 +118,24 @@ Stage notes:
   audio, encodes, runs every gate and writes the review pack. Read only its stdout summary. On a failed
   gate, read that gate's line, fix the owner file, build again. Gate owners are listed in
   `references/qc.md`.
-- **Stage 7.** Spawn a new reviewer for every pack. Give it only the `review/` folder, the role file and
-  the style bible. It runs four audits (scale, text, holds, repeats), answers an 11-item craft checklist with yes or
-  no and one line of evidence each, lists defects, and reports what it understood on mute. For kit_version 3 films it
-  adds a retention pass (`swipe_at`, `questions_open`, `payoff_seen_at`, `peak_is_end`) to `viewer.json`. Then compare
-  `viewer.json.understood_claim` with `facts.json.claim` yourself and set `"claim_match": true` or `false` in
-  `viewer.json` with one line of reason. The film passes when every item is yes or n/a. Send each "no" with its
-  evidence to the art director (look) or animator (motion), rebuild, and review again with a paired A/B reviewer
-  (`roles/reviewer_ab.md`). At most 3 fix rounds; `psci.py scores` logs each round in `review/checklist_log.json`.
-  If items still fail after round 3, deliver nothing, and report them. The 0 to 5 style scores are retired: they
-  clustered at 3 to 5 and did not separate a weak cut from a strong one (`docs/refstudy_phase3.md`).
+- **Stage 7.** `psci.py review <film>` starts a fresh headless reviewer (prompt on stdin; on Windows the native
+  `claude.exe`; the model comes from `PSCI_REVIEWER_MODEL` or the preset). The first review covers every scene. It runs a
+  whole-film meaning audit (`claim_direction`, `caption_picture_agreement`, `scale_qualified`) and the 11 craft items,
+  answered per scene. One meaning "no" fails the review. Then compare `viewer.json.understood_claim` with
+  `facts.json.claim` yourself and set `"claim_match"` in `viewer.json`; then run `psci.py scores`. Send each "no" with its
+  evidence to the art director (look) or animator (motion) as a fresh subagent with a short brief and the scene ids;
+  never resume the subagent of an earlier pass. After the rebuild, `psci.py review` again: it re-reviews only the scenes
+  whose render changed and their neighbours from a scoped pack, carries the other answers over, and settles an answer
+  that flipped on unchanged pixels with a third run on that scene. At most 2 fix rounds; a round that does not lower
+  the "no" count on the changed scenes ends the loop (`scores` prints the loop status and the flips per item). After
+  the loop the film is reported with its open items. It is delivered only when every meaning item is yes and the owner
+  accepts the open craft items: `deliver --accept-open "item, item" --accepted-by NAME`. Details:
+  `references/roles/reviewer.md`, `references/qc.md` (review section).
+- **Budget.** `brief.json` holds `budget_tokens` (500K standard, 400K tight) and a share per stage. Record each Task
+  subagent's tokens with `psci.py usage <film> --stage S --tokens N` (`--estimate` when the tool reported none);
+  headless calls record themselves. Run `psci.py budget <film>` before every fix round. From 80% of the total, fix only
+  meaning items. At 100% stop: `budget` writes the open items to `run_notes.md`, and you report to the owner. `build`
+  prints the budget line; `review` refuses to start at 100%.
 - **Stage 8.** `deliver` writes `out/film.mp4`, `out/sources.md`, `out/description.txt` and `out/meta.json` (the
   analytics fields). Then give the user
   the paths, the gate count, the style average, the voice engine and your assumptions, in a few lines.
@@ -144,7 +154,8 @@ Stage notes:
 3. `psci.py build films/<slug>`. The summary names the scenes that were re-rendered. Only scenes whose
    pixels changed are rendered again; the audio is mixed again; every gate runs again; the review pack
    is rebuilt.
-4. New reviewer on the new pack (stage 7), then `psci.py deliver`.
+4. `psci.py review <film> --new-loop` (an owner-approved revise opens a new fix loop; only changed scenes and
+   their neighbours are re-reviewed), then `psci.py deliver`.
 5. Report per note: the edit made, the scenes re-rendered, the gate result.
 
 ## Missing archetype
@@ -153,6 +164,9 @@ Use the library first: `ASSETS.md` and `psci.py catalog` list the archetypes wit
 and simulation values. Only when no archetype and no subject can show the mechanism:
 
 1. Read `references/new-archetype.md` and `KIT/archetypes/__init__.py` (the contract, 30 lines).
+   A film session writes the archetype into `films/<slug>/local_archetypes/bk_<name>.py` (topic helpers in
+   `films/<slug>/local_*.py`); `psci.py` registers them itself and hashes only the helper code each one uses, so no
+   wrapper script is needed. A kit session writes it into the kit:
 2. Write `KIT/archetypes/bk_<name>.py` with `NAME`, `DOC`, `PARAMS`, `CAMERAS` (3 or more) and `build(sc)`.
    Meet the detail floor: 3 depth layers or a perspective floor, a light, an ambient particle system,
    8 sprite or tile types, secondary motion, a subject box, load assertions.

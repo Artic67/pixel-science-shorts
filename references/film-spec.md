@@ -18,7 +18,7 @@ names its voice lines by id.
 | Field | Meaning |
 |---|---|
 | `seed` | fixes every random choice (skylines, mountains, stars). Changing it re-renders all scenes. |
-| `grade` | film-wide colour grade before the palette: `warmth`, `brightness`, `contrast`, `saturation`, each about -0.5 to 0.5. |
+| `grade` | film-wide color grade before the palette: `warmth`, `brightness`, `contrast`, `saturation`, each about -0.5 to 0.5. |
 | `caption` | overrides of the caption look. `band_alpha` 0 to 0.35 (the ceiling is enforced). |
 | `audio` | `mood`, `seed`, optional `music_db`. |
 | `title`, `beats`, `description` | taken from `script.json` when absent here. |
@@ -73,7 +73,7 @@ Voice-relative times keep working after the voice is regenerated or the script i
 ```
 
 `x`, `y` are pixels from the rest position (travel is limited to 48 px each way at zoom 1). `anchor`
-centres on a named point. A move without `from` continues from the previous move. Zoom 1.0 to 2.0.
+centers on a named point. A move without `from` continues from the previous move. Zoom 1.0 to 2.0.
 Eases: `linear`, `in`, `out`, `inout`, `anticipate`, `overshoot`, `anticipate_overshoot`, `settle`,
 `bounce`, `step`.
 
@@ -120,8 +120,8 @@ found no link between any visual metric and views. The default palette and the 2
 |---|---|---|
 | `caption.from_zero` | film | the first caption is on screen from frame 0 (template: true) |
 | `caption.arrival` | film | `"in_place"`: a new caption replaces the old one in the same slot with no drop-in (template) |
-| `caption.highlight` / `accent` | film | `accent` names the one accent colour; it tints the caption key word default, stepped glows and gauges |
-| `palette_preset` | film | `"default"` (unchanged) or `"dark-key"`: darker grade, neutral darks remapped to navy, indigo and violet, flash in a pale cool colour |
+| `caption.highlight` / `accent` | film | `accent` names the one accent color; it tints the caption key word default, stepped glows and gauges |
+| `palette_preset` | film | `"default"` (unchanged) or `"dark-key"`: darker grade, neutral darks remapped to navy, indigo and violet, flash in a pale cool color |
 | `cuts.flash` | film | pale flash on hard cuts, `{"frames": 1..3, "color": name, "opacity": 0.1..0.62}` (labels keep their pixels on flash frames); on by default for films made from the template (`"kit_version": 2`), off for older films unless set; `false` turns it off |
 | `freeze` | film | one declared still of at most 0.5 s, `{"t": s, "dur": s}`, exempt from the aliveness gate |
 | `ambient` | scene | continuous layers: `particles`, `drift`, `gauge` (bar, no digits, steps every 0.17 to 0.5 s), `idle` (subject bob). Each shot needs 2 or more continuous layers counting the archetype's own |
