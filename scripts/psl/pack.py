@@ -250,7 +250,8 @@ def build(film, tl, paths, film_dir, gates=None, ctx=None, audio_report=None, fa
         (rdir / "fact_ledger.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     index = {"pack": pack_hash, "duration": tl["duration"], "scenes": scene_rows, "sheets": sheets, "keyframes": keyframes, "crops": crops,
              "motion": motion, "refs_available": bool(ref_imgs), "style_sheets": [f"style/{s['id']}.png" for s in tl["scenes"]] if ref_imgs else [],
-             "reports": ["qc_report.md", "audio_report.md", "fact_ledger.md"]}
+             "reports": ["qc_report.md", "audio_report.md", "fact_ledger.md"],
+             "ending": film.get("ending", "loop"), "hold_s": 1.0 if film.get("ending") == "hold" else 0.0}
     write_json(rdir / "pack.json", index)
     log(f"  review pack {pack_hash}: {len(sheets)} contact sheets ({len(cells)} frames), {len(keyframes)} keyframes, {len(crops)} annotation crops")
     return index

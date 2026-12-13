@@ -1,0 +1,95 @@
+{
+ "recall": [
+  {
+   "id": "typo",
+   "what": "misspelled caption word (SENDS -> SNEDS)",
+   "meaning": false,
+   "hits": 3,
+   "runs": 3
+  },
+  {
+   "id": "unit",
+   "what": "wrong unit with valid digits (40 a second -> 40 a minute)",
+   "meaning": true,
+   "hits": 3,
+   "runs": 3
+  },
+  {
+   "id": "half_car",
+   "what": "the steering car drawn at half size next to the box",
+   "meaning": false,
+   "hits": 3,
+   "runs": 3
+  },
+  {
+   "id": "contradiction",
+   "what": "caption contradicts the picture for 2.4 s (locked wheels steer away while the car slides)",
+   "meaning": true,
+   "hits": 3,
+   "runs": 3
+  }
+ ],
+ "false_alarms": [
+  {
+   "craft_no": [
+    "depth_layers",
+    "proportion_scale",
+    "no_cheap_look",
+    "nearest_reference_scale"
+   ],
+   "meaning_no": [
+    "scale_qualified"
+   ],
+   "verdict": "pass"
+  },
+  {
+   "craft_no": [
+    "light_direction",
+    "ambient_motion"
+   ],
+   "meaning_no": [
+    "scale_qualified"
+   ],
+   "verdict": "pass"
+  }
+ ],
+ "flip_seeded": {
+  "depth_layers": 0.0,
+  "light_direction": 0.0,
+  "rim_or_shadow": 0.0,
+  "palette_consistency": 0.3,
+  "grid_consistency": 0.0,
+  "proportion_scale": 0.1,
+  "label_legibility": 0.1,
+  "ambient_motion": 0.0,
+  "camera_cuts": 0.0,
+  "no_cheap_look": 0.0,
+  "nearest_reference_scale": 0.1
+ },
+ "flip_seeded_all": 0.05454545454545454,
+ "flip_clean": {
+  "depth_layers": 0.1,
+  "light_direction": 0.1,
+  "rim_or_shadow": 0.0,
+  "palette_consistency": 0.0,
+  "grid_consistency": 0.0,
+  "proportion_scale": 0.1,
+  "label_legibility": 0.0,
+  "ambient_motion": 0.1,
+  "camera_cuts": 0.0,
+  "no_cheap_look": 0.3,
+  "nearest_reference_scale": 0.1
+ },
+ "flip_clean_all": 0.07272727272727272,
+ "tokens": {
+  "seeded": [
+   273622,
+   206468,
+   264894
+  ],
+  "clean": [
+   317358,
+   332860
+  ]
+ }
+}

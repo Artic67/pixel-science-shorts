@@ -43,7 +43,7 @@ A failing gate makes `psci.py build` exit 1. Numbers for each run are in `review
 | label_layout | label boxes against subject parts, other labels, caption zone, frame edge. Labels are placed by the label placer | none | engine |
 | label_reveal | every frame of a label's word-by-word reveal shows whole words (no '0.09 C'); labels enter the text log only once fully drawn | none | engine |
 | scale_honesty | declared object sizes share one px-per-metre in their plane; every length in a caption or label equals a declared size; a `compare` pair is drawn within 2 times the facts' gap or declared as exaggerated (`psl/honesty.py`) | 5%, 2x | art director |
-| exaggeration_chip | a scene that declares `exaggeration` shows its chip text (annotation / archetype text / caption) on every frame of its window after a 0.25 s reveal | whole window | art director |
+| exaggeration_chip | a scene that declares `exaggeration` shows its chip text (drawn or in a caption) on every frame of its window after a 0.25 s reveal. Any scene, declared or not, that has shown a not-to-scale qualifier (DRAWN 35X LARGER, NOT TO SCALE) keeps one on screen to its end or the end of its window | whole window; gaps up to 0.25 s | art director |
 | scale_measure | every size an archetype measures from its painted pixels (`sc.size(..., drawn=)`) is within 10% (or 1 px) of its labelled size, and main-plane sizes follow the scene ruler | 10% | archetype / art director |
 | parallax | every exterior scene (terrain_diorama, human_scale) has 5 or more moving layers at distinct depths and a camera drift of 4 px or more | 5 layers, 4 px | animator (camera) / archetype |
 | light_plan | each scene states a key light, a rim or backlight and a practical light | all | archetype code |

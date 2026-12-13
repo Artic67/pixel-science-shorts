@@ -24,6 +24,10 @@
 - Honest exaggeration (`psl/honesty.py`): scene `compare` pairs against the facts' ratio (more than 2 times off needs an
   `exaggeration` declaration, a reversed order always fails) in `check` and `scale_honesty`; new gate
   `exaggeration_chip` (the chip text on screen whenever the exaggerated object is visible).
+  Once a scene shows a not-to-scale qualifier, one stays on screen to the scene end (`honesty.qualifier_problems`;
+  wheel-speed s6 swapped GAP DRAWN LARGER for PATENT EXAMPLE while the gap stayed drawn).
+- Reviewer role: the hold ending's last second and the calm strip behind captions are rules, not defects;
+  `pack.json` gains `ending` and `hold_s`.
 - US spelling in on-screen text and line text (`checks.spelling_problems`, `checks.UK_US`).
 - Merged proposals: `sprites.worker(pose="kneel")` and `worker_props(pose=...)`; `depth.ui_last` (chips after the
   occluder); `dataviz.split_ab(labels=None)`; `scene.leader_end` (a leader never crosses its text); `label_reveal`

@@ -322,3 +322,31 @@ def test_split_ab_without_labels_and_ui_last():
     class S:
         items = [{"role": "ui", "n": 1}, {"role": "foreground", "n": 2}, {"role": None, "n": 3}]
     assert depth.ui_last(S) == 1 and [i["n"] for i in S.items] == [2, 3, 1]
+
+
+def test_qualifier_swap_is_caught():
+    """wheel-speed final s6: GAP DRAWN LARGER gave way to PATENT EXAMPLE while the enlarged gap stayed drawn."""
+    from psl import honesty
+    fps = 24
+    log = {}
+    for f in range(int(4.375 * fps)):
+        t = f / fps
+        if 0.365 <= t < 1.414:
+            log[str(f)] = [[0, 0, "GAP DRAWN LARGER"]]
+        elif t >= 1.414:
+            log[str(f)] = [[0, 0, "PATENT EXAMPLE"]]
+    scene, ts = {"id": "s6"}, {"t": 18.58, "dur": 4.375}
+    p = honesty.qualifier_problems(scene, {"text_log": log}, ts, [], fps)
+    assert p and "s6" in p[0] and "1.42 to 4.38 s" in p[0] and "film 20.00" in p[0]
+    for f in range(int(1.414 * fps), int(4.375 * fps)):               # both chips together: passes
+        log[str(f)] = [[0, 0, "PATENT EXAMPLE"], [0, 0, "DRAWN 35X LARGER"]]
+    assert honesty.qualifier_problems(scene, {"text_log": log}, ts, [], fps) == []
+    log[str(60)] = [[0, 0, "PATENT EXAMPLE"]]                          # one frame swap gap: allowed
+    assert honesty.qualifier_problems(scene, {"text_log": log}, ts, [], fps) == []
+    scene["exaggeration"] = {"chip": "DRAWN 35X LARGER", "t": [0, 1.414]}  # declared window ends at the swap
+    for f in range(int(1.414 * fps), int(4.375 * fps)):
+        log[str(f)] = [[0, 0, "PATENT EXAMPLE"]]
+    assert honesty.qualifier_problems(scene, {"text_log": log}, ts, [], fps) == []
+    assert honesty.is_qualifier("*NOT* to scale") and honesty.is_qualifier("10X ENLARGED")
+    assert not honesty.is_qualifier("PATENT EXAMPLE") and not honesty.is_qualifier("DRAWN BY HAND")
+

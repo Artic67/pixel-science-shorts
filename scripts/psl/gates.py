@@ -827,16 +827,21 @@ def _facts_by_id(c):
 
 def g_exaggeration(c):
     """Exaggeration chip (kit 3.1): a scene that declares "exaggeration" shows its chip text whenever the exaggerated
-    object is visible (psl.honesty.chip_problems)."""
+    object is visible (psl.honesty.chip_problems), and any scene that has shown a not-to-scale qualifier keeps one on
+    screen to its end, declared or not (psl.honesty.qualifier_problems)."""
     from . import honesty
-    problems, n = [], 0
+    problems, n, q = [], 0, 0
     for s in c.film["scenes"]:
-        if not s.get("exaggeration"):
-            continue
-        n += 1
         ts = next(x for x in c.tl["scenes"] if x["id"] == s["id"])
-        problems += honesty.chip_problems(s, c.scenes[s["id"]][1], ts, c.tl["captions"], c.fps)
-    return _ok(not problems, (f"{n} exaggerated scene(s), chip on screen throughout" if n else "no scene declares an exaggeration")
+        meta = c.scenes[s["id"]][1]
+        qp = honesty.qualifier_problems(s, meta, ts, c.tl["captions"], c.fps)
+        q += bool(qp)
+        problems += qp
+        if s.get("exaggeration"):
+            n += 1
+            problems += honesty.chip_problems(s, meta, ts, c.tl["captions"], c.fps)
+    return _ok(not problems, (f"{n} exaggerated scene(s), chip on screen throughout; qualifiers stay on screen" if n
+                              else "no scene declares an exaggeration; qualifiers stay on screen")
                if not problems else "; ".join(problems[:5]), count=len(problems))
 
 

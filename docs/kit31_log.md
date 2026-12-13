@@ -15,10 +15,11 @@ listed apart, from what `claude -p` reported.
 | B: scoped review, log, votes, loop cap, accept-open | 90K | 1 full review: 50,286 spent before the weekly limit stopped it |
 | C: budgets, usage records, the 2.5M breakdown, cache scoping | 70K | |
 | D: exaggeration gate, US spelling, revise-3 acceptance builds | 60K | |
-| E: seeded harness, spec, seeded build | 45K | none (blocked) |
+| E: seeded harness, spec, seeded build, results | 55K | 5 full reviews: 1,395,202 (run after the limit reset) |
 | F: triage, merges, regression frames | 50K | |
 | Docs and this log | 35K | |
-| **Total** | **about 480K of 600K** | 139K |
+| Finish: qualifier gap, reviewer notes, merge | 40K | |
+| **Total** | **about 530K of 600K** | 1,534K |
 
 ## Where the wheel-speed 2.5M went
 
@@ -55,11 +56,11 @@ The biggest item is the resumed fix subagent: each resume reloaded its whole ear
 | reviewer-check on this machine | ok: native `claude.exe`, model opus, 8,236 tokens, the file came back. With an empty PATH it fails with "the claude CLI is not on PATH" (`tests/test_kit31.py`) |
 | Scene-scoped re-review | on a copy of the final pack, s4's end zoom changed: only s4 re-rendered; the scope is s4 and s5 (s5 opens on a transition from s4, so its pixels changed) plus s3 and s6, six scenes carried over. Scoped pack 16 images (about 19.9K image tokens) against 35 (about 26.8K) for a full review. A live scoped review could not run: the account hit its weekly limit, after a full review had used 50,286 tokens without finishing |
 | `psci.py budget` on wheel-speed | works on the film itself (no token records, 11 full re-renders) and on a copy with the recorded spend (1.9M, stop) |
-| Exaggeration gate | revise-3 copy: `check` fails s6 and s7 (gap drawn 38.5x the real gap); with the declaration and the old drawing `exaggeration_chip` fails (chip off screen 4.12 s of 4.38 s in s6, 2.17 s of 2.42 s in s7); with the chip drawn it passes. The build then fails `text_budget` (three chips in s6 and s7), the conflict revise pass 5 solved by merging the tire tags |
-| `docs/reviewer_seeded_test.md` | harness and spec ready, seeded film built; no reviewer runs (weekly limit) |
+| Exaggeration gate | revise-3 copy: `check` fails s6 and s7 (gap drawn 38.5x the real gap); with the declaration and the old drawing `exaggeration_chip` fails (chip off screen 4.12 s of 4.38 s in s6, 2.17 s of 2.42 s in s7); with the chip drawn it passes. The build then fails `text_budget` (three chips in s6 and s7), the conflict revise pass 5 solved by merging the tire tags. The gate also fails the final film's s6, which declares nothing: its qualifier GAP DRAWN LARGER gives way to PATENT EXAMPLE at 1.42 s (film 20.0 s) while the enlarged gap stays drawn (`honesty.qualifier_problems`; every seeded-test run had flagged it) |
+| `docs/reviewer_seeded_test.md` | recall 3 of 3 on all four defects (two meaning, two craft); meaning answers stable; craft flip rate 0.055 seeded and 0.073 clean; the one meaning no on the clean film is the real s6 qualifier gap |
 | Triage table | below |
 | Regression frames | wheel-speed 10 scenes and icefire 13 scenes identical; library-smoke s3 mean 0.24, worst block 22.7 (limits 2 and 30) |
-| Merge, tag, push | not done: the seeded test has no results yet, so the branch is unfinished (rule 0.8) |
+| Merge, tag, push | done after the seeded results; merged proposal files moved with the merge hash |
 
 ## Proposal triage
 

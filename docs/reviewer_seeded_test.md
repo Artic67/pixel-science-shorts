@@ -1,8 +1,7 @@
 # Seeded-defect test of the independent reviewer (kit 3.1)
 
-Status: **set up, not run.** The headless reviewer stopped on the account's weekly limit ("You've hit your weekly
-limit") during the first full review, after 50,286 tokens. Recall and false alarms are therefore not
-measured yet, nor is the flip rate. Everything needed to run the test is in place.
+Status: **run.** Three fresh full reviews of the seeded film and two of the clean film,
+Opus, headless `psci.py` reviewer. Raw scores: `docs/reviewer_seeded_test.json`.
 
 ## Setup
 
@@ -20,23 +19,62 @@ measured yet, nor is the flip rate. Everything needed to run the test is in plac
 
 ## Results
 
-| Measure | Value |
+### Recall (seeded film, 3 runs)
+
+| Defect | Kind | Found | Where the reviewer put it |
+|---|---|---|---|
+| typo (SNEDS) | craft | 3 of 3 | `label_legibility`, 7.75 to 9.25 s |
+| unit (40 A MINUTE) | meaning | 3 of 3 | `caption_picture_agreement` and `label_legibility`, 14.5 to 16.0 s; every run also saw the clash with the label RELEASES/SEC |
+| half_car | craft | 3 of 3 | `proportion_scale` and `nearest_reference_scale` (about 0.5x the left car), plus `no_cheap_look` for the dark box around it |
+| contradiction (STEER AWAY) | meaning | 3 of 3 | `claim_direction` and `caption_picture_agreement`, 25.5 to 27.5 s |
+
+Both meaning defects were found in every run, so the meaning audit wording stays as it is.
+
+### False alarms (clean film, 2 runs)
+
+| Run | Meaning no | Craft no |
+|---|---|---|
+| clean 1 | `scale_qualified` | `depth_layers` (s4 flat panel wall), `proportion_scale` and `nearest_reference_scale` (s2 road barely wider than the car), `no_cheap_look` (flat band behind the caption in s8 to s10) |
+| clean 2 | `scale_qualified` | `light_direction` (s4 has no visible light source), `ambient_motion` (s10 freezes for its last 1.1 s) |
+
+- `scale_qualified` (both clean runs, and all three seeded runs) is a **real defect**, not a false alarm: in s6,
+  20.0 to 22.25 s, GAP DRAWN LARGER gives way to PATENT EXAMPLE while the enlarged gap stays drawn. No gate caught
+  it. The `exaggeration_chip` gate now does (`honesty.qualifier_problems`): it fails s6 of the final film.
+- Two craft answers come from rules the reviewer did not know: the frozen last second is the `"ending": "hold"` of
+  rule R23, and the calm band behind the caption is the `caption_safe` gate at work. `references/roles/reviewer.md`
+  now says both; `pack.json` now carries the ending and its hold length (`hold_s`).
+- The others are honest craft opinions on open items (`depth_layers` was already open after revise pass 5). They
+  disagree between the two runs, which is what the flip vote is for.
+
+### Flip rate (share of scenes where one item's answer differs between runs)
+
+| Item | Seeded | Clean |
+|---|---|---|
+| depth_layers | 0.0 | 0.1 |
+| light_direction | 0.0 | 0.1 |
+| rim_or_shadow | 0.0 | 0.0 |
+| palette_consistency | 0.3 | 0.0 |
+| grid_consistency | 0.0 | 0.0 |
+| proportion_scale | 0.1 | 0.1 |
+| label_legibility | 0.1 | 0.0 |
+| ambient_motion | 0.0 | 0.1 |
+| camera_cuts | 0.0 | 0.0 |
+| no_cheap_look | 0.0 | 0.3 |
+| nearest_reference_scale | 0.1 | 0.1 |
+| **all items** | **0.055** | **0.073** |
+
+Meaning items did not flip: every run gave the same meaning answers on the same film.
+
+### Tokens per run
+
+| Run | Tokens |
 |---|---|
-| Recall per defect (of 3 runs) | not measured |
-| False alarms on the clean pack | not measured |
-| Flip rate per item | not measured |
-| Meaning audit wording changed | no |
+| seeded 1 / 2 / 3 | 273,622 / 206,468 / 264,894 |
+| clean 1 / 2 | 317,358 / 332,860 |
+| **total** | **1,395,202** |
 
-## To finish (after the limit resets)
+A full headless review costs 200K to 330K tokens, not the 33K the plan assumed, and the item went far over its
+200K budget. Most of it is the session reading 35 pack images and re-reading them as it writes. This is why fix
+rounds review a scoped pack (16 images for a two-scene change) and why the budget gate counts reviewer tokens under
+`review_fixes`: a 400K film can afford one full review and a few scoped ones, not a vote of three full runs.
 
-```
-python scripts/psci.py reviewer-check
-python scripts/bk_reviewer_seeded.py run films/_kit31/ws_final --tag clean --n 3
-python scripts/bk_reviewer_seeded.py run films/_kit31/seeded --tag seeded --n 3
-python scripts/bk_reviewer_seeded.py score films/_kit31/ws_final films/_kit31/seeded docs/reviewer_seeded_spec.json --out docs/reviewer_seeded_test.json
-```
-
-The cost of one full review is above 50K tokens (the aborted run). Six runs fit the item's 200K budget only if a
-finished review stays near 33K; plan for 2 clean and 3 seeded runs when it does not. If recall on the two meaning
-defects is under 2 of 3, rewrite the meaning audit wording in `references/roles/reviewer.md` once and rerun the
-seeded pack only.

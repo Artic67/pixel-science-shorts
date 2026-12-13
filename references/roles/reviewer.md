@@ -69,9 +69,15 @@ missed size, unit and hold defects that were visible in the frames):
    before `?`, `,`, `.`, `!`), spelling, and units: the symbol must be the right one for the quantity and in the
    right case (length, mass, speed). Note every second with no caption while the picture changes.
 3. **Hold audit.** Compare neighbouring cells of the contact sheets. List every stretch of 3 s or more where
-   the cells look nearly the same. Each such stretch is an `ambient_motion` or `no_cheap_look` defect.
+   the cells look nearly the same. Each such stretch is an `ambient_motion` or `no_cheap_look` defect, with one
+   exception: when `pack.json` says `"ending": "hold"`, the last 1.0 s (`hold_s`) holds still on purpose (rule R23,
+   gate `hold_ending`). Do not count it under `ambient_motion` or `no_cheap_look`.
 4. **Repeat audit.** List every composition that appears again later. A repeat that adds nothing new is a
    `camera_cuts` defect.
+
+The strip of picture behind each caption is kept calm on purpose: the `caption_safe` gate limits its edges and luma
+spread so the caption reads. A plain, low-detail band under a caption is that rule at work and is not a
+`no_cheap_look` defect. Judge `no_cheap_look` on the rest of the frame.
 
 ## Part 2: viewer pass (mute)
 

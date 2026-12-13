@@ -17,7 +17,11 @@ film.json, per scene:
 scale_problems(): the size gap drawn (ratio minus one) against the real gap; more than 2 times off, in either direction,
 needs an "exaggeration" declaration, and a drawn order that reverses the real one always fails.
 chip_problems(): the chip text is on screen (annotation, archetype text or caption) on every frame of "t", after a
-0.25 s reveal allowance."""
+0.25 s reveal allowance.
+qualifier_problems(): once a scene shows a not-to-scale qualifier (DRAWN 35X LARGER, NOT TO SCALE), some qualifier
+stays on screen to the end of the scene, or of its declared window. Why (wheel-speed final, s6): GAP DRAWN LARGER gave
+way to PATENT EXAMPLE at 20.0 s while the enlarged gap stayed drawn, so 2.25 s showed it with no qualifier; three of
+three reviewer runs said no on scale_qualified and no gate did."""
 import re
 
 LIMIT = 2.0
@@ -135,3 +139,50 @@ def chip_problems(scene, meta, tl_scene, captions, fps=24):
         return []
     return [f"{sid}: exaggeration chip '{ex['chip']}' is off screen for {len(missing) / fps:.2f} s of {b - a:.2f} s "
             f"(first at {missing[0]:.2f} s) while {ex.get('what', 'the exaggerated object')} is visible"]
+
+
+QUALIFIER = re.compile(r"\bNOT TO SCALE\b|\bEXAGGERATED\b|\bENLARGED\b|\bMAGNIFIED\b|\bSCALED (UP|DOWN)\b|"
+                       r"\bDRAWN\b(?: [A-Z0-9.%]+){0,3} (LARGER|BIGGER|SMALLER|WIDER|TALLER|FASTER|SLOWER)\b|"
+                       r"\b\d+(\.\d+)?X (LARGER|BIGGER|SMALLER|WIDER|TALLER|ZOOM)\b")
+GAP_OK_S = 0.25
+
+
+def is_qualifier(text):
+    """True when a piece of on-screen text says the drawing is out of scale (DRAWN 35X LARGER, NOT TO SCALE,
+    GAP DRAWN LARGER, 10X ENLARGED)."""
+    return bool(QUALIFIER.search(norm(text)))
+
+
+def qualifier_problems(scene, meta, tl_scene, captions, fps=24):
+    """-> problems for one scene: after the first frame that shows a not-to-scale qualifier, a qualifier (any text
+    is_qualifier accepts) must be on screen on every frame up to the end of the scene, or the end of a declared
+    exaggeration window. Gaps up to 0.25 s (a chip swap) pass. Works without any declaration, so it also catches a
+    qualifier chip that changes text while the exaggerated drawing stays on screen."""
+    sid, dur = scene["id"], tl_scene["dur"]
+    end = _window(scene["exaggeration"], dur)[1] if scene.get("exaggeration") else dur
+    caps = [(c["t"] - tl_scene["t"], c["end"] - tl_scene["t"], c["text"]) for c in captions if c.get("scene") == sid]
+    logs = [(meta or {}).get("text_log") or {}, (meta or {}).get("layer_text_log") or {}]
+    first, gaps, run = None, [], []
+    for f in range(int(round(end * fps))):
+        t = f / fps
+        texts = [x[2] for lg in logs for x in lg.get(str(f), [])] + [txt for c0, c1, txt in caps if c0 <= t < c1]
+        shown = [x for x in texts if is_qualifier(x)]
+        if shown:
+            if first is None:
+                first = (t, norm(shown[0]))
+            if run:
+                gaps.append(run)
+            run = []
+        elif first is not None:
+            run.append(t)
+    if run:
+        gaps.append(run)
+    gaps = [g for g in gaps if len(g) / fps > GAP_OK_S]
+    if not gaps:
+        return []
+    off = sum(len(g) for g in gaps) / fps
+    g0 = gaps[0]
+    return [f"{sid}: qualifier '{first[1]}' shown from {first[0]:.2f} s, then no not-to-scale qualifier for {off:.2f} s "
+            f"(first gap {g0[0]:.2f} to {g0[-1] + 1 / fps:.2f} s, film {tl_scene['t'] + g0[0]:.2f} to "
+            f"{tl_scene['t'] + g0[-1] + 1 / fps:.2f} s) while the scene goes on; keep a qualifier on screen "
+            f"or end the exaggerated drawing with it"]
